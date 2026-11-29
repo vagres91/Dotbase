@@ -1,0 +1,129 @@
+// Tarayıcı önizlemesi için sahte API (Electron'da yüklenmez)
+(() => {
+  const ROOT = 'D:\\DotBase';
+  const svgUrl = (s) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  const rnd = (seed) => { seed = (seed * 2654435761) % 2147483647 + 1; const f = () => (seed = (seed * 16807) % 2147483647) / 2147483647; f(); f(); f(); return f; };
+  const now = Date.now(), DAY = 864e5;
+
+  function cover(i, w = 400, h = 400) {
+    const r = rnd(i * 97 + 13), hue = Math.floor(r() * 360), hue2 = (hue + 40 + r() * 80) % 360;
+    const shapes = Array.from({ length: 4 }, () => `<circle cx="${r() * w}" cy="${r() * h}" r="${40 + r() * 160}" fill="hsl(${(hue + r() * 120) % 360} 80% ${45 + r() * 25}%)" opacity="${0.35 + r() * 0.4}"/>`).join('');
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 70% 35%)"/><stop offset="1" stop-color="hsl(${hue2} 75% 14%)"/></linearGradient><filter id="b"><feGaussianBlur stdDeviation="30"/></filter></defs><rect width="100%" height="100%" fill="url(#g)"/><g filter="url(#b)">${shapes}</g></svg>`);
+  }
+  function landscape(i, w = 600, h = 400) {
+    const r = rnd(i * 31 + 7);
+    const skies = [['#ff9a5a', '#5b3a8c'], ['#7cc6ff', '#1f5fa8'], ['#ffd27a', '#e0607e'], ['#1b2a4a', '#0a0f1f'], ['#a8e6cf', '#3d84a8'], ['#ffb3c1', '#6a4c93'], ['#f6d365', '#fda085'], ['#89f7fe', '#66a6ff']];
+    const [a, b] = skies[i % skies.length];
+    const hill = (y, col, amp) => { let d = `M0 ${h}`; for (let x = 0; x <= w; x += 40) d += ` L${x} ${y + Math.sin(x / 90 + r() * 3) * amp + r() * 20}`; return `<path d="${d} L${w} ${h} Z" fill="${col}"/>`; };
+    const sun = `<circle cx="${100 + r() * 400}" cy="${80 + r() * 100}" r="${20 + r() * 30}" fill="#fff" opacity=".75"/>`;
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#s)"/>${sun}${hill(h * .55, 'rgba(30,30,60,.45)', 30)}${hill(h * .68, 'rgba(20,25,45,.7)', 24)}${hill(h * .82, 'rgba(10,12,25,.9)', 16)}</svg>`);
+  }
+  function poster(i, title, w = 400, h = 600) {
+    const r = rnd(i * 53 + 3), hue = Math.floor(r() * 360);
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${hue} 60% 30%)"/><stop offset=".6" stop-color="hsl(${(hue + 30) % 360} 55% 12%)"/><stop offset="1" stop-color="#050508"/></linearGradient><radialGradient id="l" cx=".5" cy=".35" r=".5"><stop offset="0" stop-color="hsl(${(hue + 180) % 360} 90% 70%)" stop-opacity=".8"/><stop offset="1" stop-color="transparent"/></radialGradient></defs>
+      <rect width="100%" height="100%" fill="url(#g)"/><circle cx="${w / 2}" cy="${h * .36}" r="${w * .45}" fill="url(#l)"/>
+      <path d="M0 ${h * .7} Q ${w * .3} ${h * .55} ${w * .5} ${h * .66} T ${w} ${h * .6} V ${h} H 0 Z" fill="rgba(0,0,0,.55)"/>
+      <text x="${w / 2}" y="${h * .86}" text-anchor="middle" font-family="DM Sans, sans-serif" font-weight="800" font-size="34" fill="#fff" letter-spacing="2">${title.toUpperCase()}</text></svg>`);
+  }
+  function lessonThumb(i, label) {
+    const cols = [['#1e3a8a', '#4f8cff'], ['#0f3b3a', '#2dd4a7'], ['#3b1d5a', '#c084fc']][i % 3];
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${cols[0]}"/><stop offset="1" stop-color="#070a14"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>
+      <g stroke="${cols[1]}" stroke-opacity=".25">${Array.from({ length: 12 }, (_, k) => `<line x1="${k * 60}" y1="0" x2="${k * 60}" y2="360"/>`).join('')}${Array.from({ length: 7 }, (_, k) => `<line x1="0" y1="${k * 60}" x2="640" y2="${k * 60}"/>`).join('')}</g>
+      <path d="M40 300 C 160 120, 300 340, 420 160 S 580 80, 620 60" stroke="${cols[1]}" stroke-width="5" fill="none"/>
+      <text x="40" y="80" font-family="DM Sans" font-weight="800" font-size="44" fill="#fff">${label}</text></svg>`);
+  }
+
+  // ---- Music ----
+  const albums = [
+    ['Neon Harbor', 'Midnight Signals', 2024], ['Lumen Fields', 'Glasshouse', 2023], ['Ayla Demir', 'Kıyı', 2025], ['The Velvet Static', 'Low Orbit', 2022],
+    ['Kuzey Rüzgârı', 'Bozkır', 2021], ['Mira Sol', 'Paper Moons', 2024], ['Orchid Avenue', 'Afterglow', 2023], ['Deniz Ateş', 'Gece Treni', 2025]
+  ];
+  const songNames = ['Midnight Drive', 'Satellite Hearts', 'Glass Rain', 'Slow Motion City', 'Kıyıda', 'Echoes of Mars', 'Paper Planes', 'Golden Hour', 'Static Bloom', 'Bozkır Yolu', 'Northern Shore', 'Afterglow', 'Gece Treni', 'Tidal', 'Lighthouse', 'Silver Lining', 'Gravity', 'Yalnız Sokaklar', 'Velvet Sky', 'Orbit', 'Sunday Haze', 'Heat Wave', 'Rüzgâr', 'Last Summer'];
+  const music = songNames.map((n, i) => {
+    const [artist, album, year] = albums[i % albums.length], ai = i % albums.length;
+    return { path: `${ROOT}\\Music\\${artist}\\${album}\\${String(Math.floor(i / 8) + 1).padStart(2, '0')} ${n}.mp3`, name: n, title: n, artist, album, year, track: Math.floor(i / 8) + 1, ext: '.mp3', type: 'audio', size: 8e6, mtime: now - i * DAY / 3, sub: artist, folder: album, parts: [artist, album], duration: 150 + ((i * 47) % 140), cover: cover(ai + 1) };
+  });
+
+  // ---- TV ----
+  const movies = ['The Last Orbit', 'Silent Harbor', 'Dune Road', 'Kırmızı Oda', 'Paper Kingdom', 'Northbound', 'Glass City', 'Iron Tide', 'Lanterns', 'Echo Valley', 'Sahil', 'Starfall'];
+  const tv = movies.map((m, i) => ({ path: `${ROOT}\\TV\\Movies\\${m}.mp4`, name: m, ext: '.mp4', type: 'video', size: 2.1e9 + i * 1e8, mtime: now - i * DAY, sub: 'Movies', folder: 'Movies', parts: ['Movies'], poster: null, thumb: poster(i + 1, m) }));
+  [['Northern Lights', 2, 6], ['Code Black', 1, 8], ['Istanbul Nights', 1, 5]].forEach(([s, seasons, eps], si) => {
+    for (let se = 1; se <= seasons; se++) for (let e = 1; e <= eps; e++)
+      tv.push({ path: `${ROOT}\\TV\\Series\\${s}\\Season ${se}\\S0${se}E0${e} Episode ${e}.mp4`, name: `S0${se}E0${e} Episode ${e}`, ext: '.mp4', type: 'video', size: 6e8, mtime: now - (si * 10 + e) * DAY, sub: 'Series', folder: 'Season ' + se, parts: ['Series', s, 'Season ' + se], thumb: poster(40 + si, s) });
+  });
+  ['Late Show 2025-11-12', 'Cooking Night EP4', 'Documentary - Deep Sea'].forEach((n, i) => tv.push({ path: `${ROOT}\\TV\\TV Shows\\${n}.mp4`, name: n, ext: '.mp4', type: 'video', size: 9e8, mtime: now - i * DAY, sub: 'TV Shows', folder: 'TV Shows', parts: ['TV Shows'], thumb: poster(70 + i, n.split(' ')[0]) }));
+
+  // ---- Photos ----
+  const photos = Array.from({ length: 64 }, (_, i) => {
+    const vid = i % 9 === 4;
+    return { path: `${ROOT}\\Photos\\IMG_${2400 + i}.${vid ? 'mp4' : 'jpg'}`, name: `IMG_${2400 + i}`, ext: vid ? '.mp4' : '.jpg', type: vid ? 'video' : 'image', size: 3.4e6, mtime: now - (i < 22 ? i * DAY * .6 : i < 46 ? 32 * DAY + i * DAY * .4 : 64 * DAY + i * DAY * .3), sub: '', folder: '', parts: [], thumb: landscape(i) };
+  });
+
+  // ---- Edu ----
+  const edu = [];
+  const courses = { 'SAT Math': ['Linear Equations', 'Systems of Equations', 'Quadratic Functions', 'Exponential Growth', 'Geometry Basics', 'Trigonometry Intro', 'Statistics & Data'], 'IELTS': ['Listening Strategies', 'Reading - Skimming', 'Writing Task 1', 'Writing Task 2', 'Speaking Part 2'], 'Programming': ['JavaScript Basics', 'Functions & Scope', 'Async and Promises', 'Node.js Intro', 'Electron App Structure'] };
+  Object.entries(courses).forEach(([c, ls], ci) => ls.forEach((l, i) => {
+    edu.push({ path: `${ROOT}\\Edu\\${c}\\${String(i + 1).padStart(2, '0')} ${l}.mp4`, name: `${String(i + 1).padStart(2, '0')} ${l}`, ext: '.mp4', type: 'video', size: 3e8, mtime: now - i * DAY, sub: c, folder: c, parts: [c], thumb: lessonThumb(ci, l) });
+    if (i % 3 === 1) edu.push({ path: `${ROOT}\\Edu\\${c}\\${String(i + 1).padStart(2, '0')} ${l} - Notes.pdf`, name: `${String(i + 1).padStart(2, '0')} ${l} - Notes`, ext: '.pdf', type: 'doc', size: 1.2e6, mtime: now - i * DAY, sub: c, folder: c, parts: [c] });
+  }));
+
+  const progress = {};
+  progress[tv[2].path] = { t: 2900, d: 6600, at: now - 3600e3 };
+  progress[tv[5].path] = { t: 1200, d: 7200, at: now - 2 * DAY };
+  progress[tv[0].path] = { t: 7000, d: 7000, at: now - 5 * DAY };
+  const sat = edu.filter(e => e.sub === 'SAT Math' && e.type === 'video');
+  progress[sat[0].path] = { t: 900, d: 900, at: now - 5 * DAY };
+  progress[sat[1].path] = { t: 1000, d: 1000, at: now - 4 * DAY };
+  progress[sat[2].path] = { t: 840, d: 1200, at: now - 3600e3 };
+  progress[edu.find(e => e.sub === 'IELTS').path] = { t: 600, d: 600, at: now - 6 * DAY };
+  tv.filter(x => x.sub === 'Series').slice(0, 3).forEach((e, i) => progress[e.path] = { t: i < 2 ? 2500 : 900, d: 2500, at: now - (10 - i) * DAY });
+
+  const lib = { music, tv, photos, edu };
+  const settings = { rootPath: ROOT, lat: 40.1885, lon: 29.061, city: 'Bursa', lpKey: 'demo', volume: 0.8 };
+  const playlists = [{ id: 'p1', name: 'Gece Sürüşü', tracks: music.slice(0, 6).map(t => t.path) }, { id: 'p2', name: 'Focus', tracks: music.slice(6, 14).map(t => t.path) }, { id: 'p3', name: 'Chill Sunday', tracks: music.slice(14, 19).map(t => t.path) }];
+  const recent = [{ path: sat[2].path, name: 'Quadratic Functions', cat: 'edu' }, { path: tv[2].path, name: 'Dune Road', cat: 'tv' }, { path: music[0].path, name: 'Midnight Drive', cat: 'music' }, { path: photos[3].path, name: 'IMG_2403', cat: 'photos' }];
+
+  function weather() {
+    const off = 10800, base = new Date(); base.setHours(0, 0, 0, 0);
+    const time = [], cc = [], lo = [], mid = [], hi = [], hum = [], temp = [], wind = [];
+    for (let h = 0; h < 72; h++) {
+      const d = new Date(base.getTime() + h * 3600e3);
+      const loc = new Date(d.getTime() + off * 1000 - d.getTimezoneOffset() * -60000 * 0);
+      const iso = new Date(d.getTime() + off * 1000).toISOString().slice(0, 16);
+      time.push(iso);
+      const hr = h % 24, night = hr >= 20 || hr <= 4;
+      const c = Math.max(0, Math.min(100, Math.round(night ? 8 + Math.abs(Math.sin(h / 2.3)) * 22 + (hr === 22 ? 25 : 0) : 35 + Math.sin(h / 3) * 30)));
+      cc.push(c); lo.push(Math.round(c * .5)); mid.push(Math.round(c * .3)); hi.push(Math.round(c * .7)); hum.push(night ? 74 : 58); temp.push(night ? 6 : 13); wind.push(9);
+    }
+    return { utc_offset_seconds: off, hourly: { time, cloud_cover: cc, cloud_cover_low: lo, cloud_cover_mid: mid, cloud_cover_high: hi, relative_humidity_2m: hum, temperature_2m: temp, wind_speed_10m: wind } };
+  }
+  function astro() {
+    const d = new Date(); const init = `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}00`;
+    return { init, dataseries: Array.from({ length: 24 }, (_, i) => ({ timepoint: (i + 1) * 3, cloudcover: 2, seeing: 3 + (i % 2), transparency: 3 })) };
+  }
+  const news = { results: [
+    { title: 'New heavy-lift rocket completes first full-duration static fire ahead of debut', news_site: 'SpaceNews', published_at: new Date(now - 3 * 3600e3).toISOString(), url: 'https://example.com', image_url: null },
+    { title: 'Webb spots water-rich disk around a young sun-like star', news_site: 'NASA', published_at: new Date(now - 9 * 3600e3).toISOString(), url: 'https://example.com', image_url: null },
+    { title: 'ESA confirms launch window for next Mars sample mission study', news_site: 'ESA', published_at: new Date(now - 20 * 3600e3).toISOString(), url: 'https://example.com', image_url: null },
+    { title: 'Geminid meteor shower forecast: best nights and viewing tips', news_site: 'Space.com', published_at: new Date(now - 30 * 3600e3).toISOString(), url: 'https://example.com', image_url: null },
+    { title: 'Crew rotation flight docks at the space station', news_site: 'Spaceflight Now', published_at: new Date(now - 50 * 3600e3).toISOString(), url: 'https://example.com', image_url: null },
+    { title: 'Lunar lander passes final integration tests', news_site: 'Teslarati', published_at: new Date(now - 70 * 3600e3).toISOString(), url: 'https://example.com', image_url: null }
+  ] };
+
+  window.dotbase = {
+    getState: async () => ({ settings, playlists, progress, recent, yt: [] }),
+    scan: async (c) => lib[c], scanAll: async () => lib,
+    saveSettings: async (s) => Object.assign(settings, s), chooseRoot: async () => null,
+    openFolder: async () => {}, showInFolder: async () => {}, openExternal: async () => {},
+    setProgress: async () => {}, addRecent: async () => {}, savePlaylists: async (p) => p, saveYT: async (l) => l,
+    thumbGet: async () => null, thumbSave: async () => null,
+    fetchJSON: async (u) => u.includes('open-meteo') ? weather() : u.includes('7timer') ? astro() : u.includes('spaceflight') ? news : u.includes('lightpollution') ? 1.62 : {},
+    openPlanetarium: async () => {},
+    voiceTranscribe: async () => ({ text: 'merhaba dünya' }), voiceWarmup: async () => ({ ok: true }), onVoiceProgress: () => {},
+    fileUrl: (p) => { const all = [...music, ...tv, ...photos, ...edu]; const it = all.find(x => x.path === p); return it && it.thumb ? it.thumb : 'about:blank'; },
+    saveProfile: async (p) => ({ name: p.name, email: p.email, avatar: p.avatar || '', hasPassword: !!p.password }), saveImage: async (n, d) => d,
+    videoPrepare: async () => ({ ok: false, error: 'no-ffmpeg' }), thumbFF: async () => null, imagePrepare: async () => null,
+    onTranscodeProgress: () => {}, onMediaKey: () => {},
+    onLibraryChanged: (cb) => { window.__fireChange = cb; }
+  };
+})();
