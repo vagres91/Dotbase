@@ -1,0 +1,65 @@
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Versions
+        run: |
+          xcodebuild -version
+          node -v
+          npm -v
+
+      - name: Web + iOS project
+        working-directory: mobile
+        run: |
+          npm install
+          npm run build:web
+          npm run ios:add
+          npx cap sync ios
+
+      - name: Build (unsigned)
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        working-directory: mobile/ios/App
+        run: |
+          APP=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -n 1)
+          echo "App: $APP"
+          rm -rf Payload DotBase.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr DotBase.ipa Payload
+          ls -lh DotBase.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DotBase-ipa
+          path: mobile/ios/App/DotBase.ipa
+          if-no-files-found: error
