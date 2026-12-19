@@ -5,8 +5,7 @@ name: Release
 # ve ayni GitHub Release'e yuklenir.
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -48,8 +47,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'DotBase ${{ github.ref_name }}'
+          tagName: v__VERSION__
+          releaseName: 'DotBase v__VERSION__'
           releaseBody: 'Windows setup exe.'
           releaseDraft: false
           args: --bundles ${{ matrix.bundles }}
