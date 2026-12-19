@@ -15,7 +15,7 @@ fn binary() -> Option<String> {
         .into_iter()
         .chain(["whisper-cli".to_string(), "whisper-cpp".to_string()])
         .find(|name| {
-            Command::new(name)
+            crate::util::cmd(name)
                 .arg("--help")
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -108,7 +108,7 @@ pub fn transcribe(model: &Path, samples: &[f32], lang: &str, work: &Path) -> Res
         "en" => "en",
         _ => "auto",
     };
-    let output = Command::new(program)
+    let output = crate::util::cmd(program)
         .arg("-m")
         .arg(model)
         .arg("-f")

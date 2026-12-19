@@ -10,7 +10,7 @@ use std::{
 };
 
 pub fn available() -> bool {
-    Command::new("ffmpeg")
+    crate::util::cmd("ffmpeg")
         .arg("-version")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -20,7 +20,7 @@ pub fn available() -> bool {
 }
 
 fn base() -> Command {
-    let mut c = Command::new("ffmpeg");
+    let mut c = crate::util::cmd("ffmpeg");
     c.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]);
     c
 }
@@ -32,7 +32,7 @@ fn succeeded(c: &mut Command, output: &Path) -> bool {
 
 /// Duration in seconds plus the first video and audio codec names.
 pub fn probe(input: &Path) -> (Option<f64>, String, String) {
-    let output = Command::new("ffprobe")
+    let output = crate::util::cmd("ffprobe")
         .args([
             "-v",
             "error",
@@ -84,7 +84,7 @@ pub fn convert_image(input: &Path, output: &Path) -> bool {
         return true;
     }
     // Some HEIC files need libheif (package: libheif-examples).
-    let mut heif = Command::new("heif-convert");
+    let mut heif = crate::util::cmd("heif-convert");
     heif.arg(input).arg(output);
     succeeded(&mut heif, output)
 }

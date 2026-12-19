@@ -47,3 +47,15 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Res<()> {
     file.sync_all().map_err(err)?;
     fs::rename(&tmp, path).map_err(err)
 }
+
+/// A process that does not flash a console window on Windows.
+pub fn cmd<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}

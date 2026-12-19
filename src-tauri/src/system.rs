@@ -4,7 +4,7 @@ use crate::util::{err, Res};
 use std::{ffi::OsStr, path::Path, process::Command, thread};
 
 fn launch(program: &str, args: &[&OsStr]) -> Res<()> {
-    let mut child = Command::new(program).args(args).spawn().map_err(err)?;
+    let mut child = crate::util::cmd(program).args(args).spawn().map_err(err)?;
     thread::spawn(move || {
         let _ = child.wait();
     });
@@ -39,7 +39,7 @@ pub fn reveal(path: &Path) -> Res<()> {
             _ => format!("%{b:02X}"),
         })
         .collect();
-    let selected = Command::new("dbus-send")
+    let selected = crate::util::cmd("dbus-send")
         .args([
             "--session",
             "--print-reply",
