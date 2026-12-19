@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "DotBase default permissions",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

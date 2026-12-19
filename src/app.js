@@ -359,8 +359,9 @@ function initPlayer() {
   const a = audio();
   a.volume = S.settings.volume ?? 0.8;
   a.addEventListener('timeupdate', updatePlayerBar);
-  a.addEventListener('play', () => { renderPlayer(); syncFull(); });
-  a.addEventListener('pause', () => { renderPlayer(); syncFull(); });
+  a.addEventListener('play', () => { renderPlayer(); syncFull(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; });
+  a.addEventListener('pause', () => { renderPlayer(); syncFull(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; });
+  initMediaSession();
   a.addEventListener('ended', () => { if (P.repeat) { a.currentTime = 0; a.play(); } else nextTrack(); });
   a.addEventListener('loadedmetadata', updatePlayerBar);
   initFull();
@@ -373,6 +374,7 @@ function playQueue(list, idx = 0) {
 function loadTrack() {
   const t = P.queue[P.idx]; if (!t) return;
   const a = audio(); a.src = url(t.path); a.play().catch(() => {});
+  setMediaSession(t);
   api.addRecent({ path: t.path, name: t.title || t.name, cat: 'music' });
   renderPlayer(); updatePlayingRows(); renderFull();
 }
@@ -396,7 +398,26 @@ function playNext(track) {
   P.queue.push(track); P.order.splice(P.pos + 1, 0, P.queue.length - 1);
   renderFull(); toast('music', 'Playing next', track.title || track.name);
 }
-// Klavye medya tuşları (main'deki globalShortcut'tan gelir)
+// OS medya entegrasyonu: Linux'ta MPRIS (KDE/GNOME medya widget'ı + klavye medya tuşları), Windows'ta SMTC
+function initMediaSession() {
+  const ms = navigator.mediaSession; if (!ms) return;
+  const set = (n, f) => { try { ms.setActionHandler(n, f); } catch (_) {} };
+  const a = audio();
+  set('play', () => { if (P.queue.length) a.play(); });
+  set('pause', () => a.pause());
+  set('stop', () => a.pause());
+  set('nexttrack', () => nextTrack());
+  set('previoustrack', () => prevTrack());
+  set('seekto', (d) => { if (d.seekTime != null) a.currentTime = d.seekTime; });
+  set('seekforward', () => { a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 10); });
+  set('seekbackward', () => { a.currentTime = Math.max(0, a.currentTime - 10); });
+}
+function setMediaSession(t) {
+  const ms = navigator.mediaSession; if (!ms || !window.MediaMetadata) return;
+  const art = t.cover ? [{ src: coverSrc(t.cover), sizes: '512x512' }] : [];
+  ms.metadata = new MediaMetadata({ title: t.title || t.name, artist: t.artist || 'Unknown Artist', album: t.album || '', artwork: art });
+}
+// Klavye medya tuşları (Windows globalShortcut'tan gelir; diğer platformlarda MediaSession)
 let lastMK = 0;
 function mediaKey(k) {
   const n = Date.now(); if (n - lastMK < 250) return; lastMK = n;
@@ -501,6 +522,7 @@ const hslCss = (h, s, l) => `hsl(${Math.round((h + 360) % 360)} ${Math.round(s *
 function extractPalette(src) {
   return new Promise(res => {
     const im = new Image();
+    im.crossOrigin = 'anonymous';
     im.onload = () => {
       try {
         const N = 48, c = document.createElement('canvas'); c.width = c.height = N;
@@ -727,7 +749,7 @@ function openLightbox(i) {
   if (it.type === 'video') attachVideo($('video', ov), it, $('.conv-status', ov));
   else if (NON_NATIVE_IMG.has(it.ext)) {
     const st = $('.conv-status', ov); st.hidden = false; st.textContent = 'Converting photo…';
-    api.imagePrepare(it.path, it.mtime).then(f => { if (f) { $('img', ov).src = url(f); st.hidden = true; } else st.textContent = 'This photo format needs ffmpeg — run “npm install” once.'; });
+    api.imagePrepare(it.path, it.mtime).then(f => { if (f) { $('img', ov).src = url(f); st.hidden = true; } else st.textContent = 'This photo format needs ffmpeg (HEIC may also need libheif).'; });
   }
   ov._close = () => ov.remove();
   ov._nav = (d) => { const j = i + d; if (list[j]) openLightbox(j); };
@@ -960,7 +982,8 @@ async function ytTool(kind, id) {
     if (n) { it.name = n; await api.saveYT(S.yt); render(); }
     return;
   }
-  if (kind === 'del' && confirm(`Remove “${it.name}” from DotBase?`)) {
+  const ask = (m) => api.confirm ? api.confirm(m) : Promise.resolve(window.confirm(m));
+  if (kind === 'del' && await ask(`Remove “${it.name}” from DotBase?`)) {
     S.yt = S.yt.filter(x => x.id !== id); await api.saveYT(S.yt); render();
   }
 }
@@ -971,7 +994,7 @@ function openYT(id) {
   const ov = document.createElement('div'); ov.className = 'overlay';
   ov.innerHTML = `<header><button class="icon-btn" data-x>${icon('left')}</button><h3>${esc(it.name)}<small>YouTube · ${it.kind === 'playlist' ? 'Playlist' : 'Video'}</small></h3>
     <span class="yt-note">Not playing?</span><button class="btn" data-ext>${icon('external')}Open in browser</button><button class="icon-btn" data-x>${icon('x')}</button></header>
-    <div class="stage"><iframe class="yt-frame" src="${esc(ytEmbedUrl(it))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+    <div class="stage"><iframe class="yt-frame" src="${esc(api.ytFrameUrl ? api.ytFrameUrl(ytEmbedUrl(it)) : ytEmbedUrl(it))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
   document.body.appendChild(ov);
   const stopTrack = trackYT(it, $('.yt-frame', ov));
   ov._close = () => { stopTrack(); ov.remove(); render(); };
@@ -1027,11 +1050,15 @@ function openDoc(it) {
   const ov = document.createElement('div'); ov.className = 'overlay';
   ov.innerHTML = `<header><button class="icon-btn" data-x>${icon('left')}</button><h3>${esc(prettyName(it.name))}<small>${esc(it.sub)}</small></h3>
     <button class="icon-btn" data-show title="Show in folder">${icon('folder')}</button><button class="icon-btn" data-x>${icon('x')}</button></header>
-    <div class="stage"><iframe src="${url(it.path)}"></iframe></div>`;
+    <div class="stage">${it.ext === '.pdf' && api.openDocument && navigator.userAgent.includes('Linux')
+      ? `<button class="btn primary" data-pdf>${icon('external')}Open PDF</button>`
+      : `<iframe src="${url(it.path)}"></iframe>`}</div>`;
   document.body.appendChild(ov);
   ov._close = () => { ov.remove(); render(); };
   $$('[data-x]', ov).forEach(b => b.onclick = ov._close);
   $('[data-show]', ov).onclick = () => api.showInFolder(it.path);
+  const pdf = $('[data-pdf]', ov);
+  if (pdf) { pdf.onclick = () => api.openDocument(it.path); api.openDocument(it.path); }
   S.progress[it.path] = { t: 1, d: 1, at: Date.now() }; api.setProgress(it.path, { t: 1, d: 1 });
   api.addRecent({ path: it.path, name: prettyName(it.name), cat: 'edu' });
 }
@@ -1057,7 +1084,15 @@ function pump() {
   thumbBusy = true;
   const { it, res } = thumbQ.shift();
   if (NON_NATIVE_VIDEO.has(it.ext)) { ffThumb(it, res); return; }
-  const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = url(it.path);
+  api.thumbFF(it.path, it.mtime).then(r => {
+    if (!r || !r.file) return canvasThumb(it, res);
+    const u = url(r.file); thumbMem.set(it.path, u);
+    if (r.duration) S.durations[it.path] = r.duration;
+    thumbBusy = false; res(u); pump();
+  }).catch(() => canvasThumb(it, res));
+}
+function canvasThumb(it, res) {
+  const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.crossOrigin = 'anonymous'; v.src = url(it.path);
   let done = false;
   const finish = (u) => { if (done) return; done = true; v.removeAttribute('src'); v.load(); thumbBusy = false; if (u) thumbMem.set(it.path, u); res(u); pump(); };
   v.onloadedmetadata = () => { S.durations[it.path] = v.duration; v.currentTime = Math.min(v.duration * 0.12, 90) || 1; };
@@ -1271,7 +1306,7 @@ async function prepareVideo(item, statusEl) {
   try { r = await api.videoPrepare(item.path, item.mtime); } catch (_) {}
   convListeners.delete(item.path);
   if (r && r.ok) { if (statusEl) statusEl.hidden = true; return r.file; }
-  if (statusEl) statusEl.textContent = r && r.error === 'no-ffmpeg' ? 'This format needs ffmpeg — run “npm install” once in the DotBase folder.' : 'Could not convert this video.';
+  if (statusEl) statusEl.textContent = r && r.error === 'no-ffmpeg' ? 'This format needs ffmpeg — install it with your package manager.' : 'Could not convert this video.';
   return null;
 }
 function attachVideo(v, item, statusEl) {

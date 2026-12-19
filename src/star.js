@@ -332,7 +332,7 @@ const StarView = (() => {
   let sub = null;
   async function render(tab, root, ctx) {
     clearInterval(tickTimer);
-    if (!A) { root.innerHTML = '<div class="empty"><h3>astronomy-engine not found</h3><p>Run <code>npm install</code>.</p></div>'; return; }
+    if (!A) { root.innerHTML = '<div class="empty"><h3>astronomy-engine not found</h3><p>Run <code>npm run vendor</code>.</p></div>'; return; }
     const draw = () => {
       const now = new Date(), obs = observer(ctx.settings);
       let html;

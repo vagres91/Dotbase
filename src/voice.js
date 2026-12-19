@@ -77,7 +77,7 @@ const VoiceManager = (() => {
     proc.onaudioprocess = onAudio;
     status(ready ? 'Listening…' : 'Loading model…', ready ? '' : 'load');
     try { await warmup(); } catch (e) {
-      return fail(e.message === 'not-installed' ? 'Run “npm install” once to enable voice typing (Whisper is not installed).' : 'Could not load the speech model — check your internet connection for the first download.');
+      return fail(e.message === 'not-installed' ? 'Voice typing needs whisper.cpp (the whisper-cli command).' : 'Could not load the speech model — check your internet connection for the first download.');
     }
     if (active) status('Listening…');
   }
@@ -129,7 +129,7 @@ const VoiceManager = (() => {
     pending++;
     if (active) status('Transcribing…', 'busy');
     api.voiceTranscribe(audio, lang).then(r => {
-      if (r && r.error) { toastFn('star', 'Voice Manager', r.error === 'not-installed' ? 'Run “npm install” to enable voice typing.' : 'Transcription failed: ' + r.error); return; }
+      if (r && r.error) { toastFn('star', 'Voice Manager', r.error === 'not-installed' ? 'Voice typing needs whisper.cpp (the whisper-cli command).' : 'Transcription failed: ' + r.error); return; }
       const t = (r && r.text || '').trim();
       if (t && !HALLU.test(t)) insert(t);
     }).catch(() => {}).finally(() => {

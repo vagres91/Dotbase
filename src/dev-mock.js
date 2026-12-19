@@ -1,4 +1,4 @@
-// Tarayıcı önizlemesi için sahte API (Electron'da yüklenmez)
+// Fake API for previewing the UI in a normal browser (not loaded in Tauri)
 (() => {
   const ROOT = 'D:\\DotBase';
   const svgUrl = (s) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
