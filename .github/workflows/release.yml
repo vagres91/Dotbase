@@ -42,6 +42,7 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - run: npm install
+      - run: npm run vendor
 
       - uses: tauri-apps/tauri-action@v0
         env:
