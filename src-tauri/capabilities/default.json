@@ -1,6 +1,15 @@
 {
   "identifier": "default",
-  "description": "DotBase default permissions",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "DotBase default permissions (main and mini windows, and the toolbar of Link mini browsers \u2014 never the pages they show)",
+  "windows": [
+    "main",
+    "mini"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ],
+  "webviews": [
+    "linkbar-*"
+  ]
 }

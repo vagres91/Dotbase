@@ -1,6 +1,6 @@
 [package]
 name = "dotbase"
-version = "1.5.0"
+version = "3.8.0"
 description = "DotBase"
 authors = ["Alchemia Development"]
 edition = "2021"
@@ -13,15 +13,35 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 walkdir = "2"
-notify = "6"
 lofty = "0.22"
 ureq = "2"
+url = "2"
 sha2 = "0.10"
 pbkdf2 = "0.12"
 getrandom = "0.2"
 base64 = "0.22"
+kamadak-exif = "0.6"
+monolith = "2.12"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+
+# Desktop only: tray, media keys, Discord, folder watching, the system trash.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+notify = "6"
+discord-rich-presence = "1.1"
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+trash = "5"
+
+# iPhone: opens links in Safari.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-opener = "2"
+
+# IPTV: make sure Media Source Extensions (used by hls.js) are on in WebKitGTK.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "3"

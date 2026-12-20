@@ -72,6 +72,13 @@ fn handle(stream: TcpStream, port: u16, token: &str, roots: &Roots) -> io::Resul
     if let Some(query) = rest.strip_prefix("yt?u=") {
         return youtube_page(&mut out, &percent_decode(query));
     }
+    if let Some(query) = rest.strip_prefix("tv?u=") {
+        return stream_proxy(&mut out, &percent_decode(query), &format!("http://127.0.0.1:{port}/{token}/tv?u="));
+    }
+    // A file on the computer (DotBase on the iPhone), see pc.rs.
+    if let Some(id) = rest.strip_prefix("pc/") {
+        return crate::pc::proxy(&mut out, id.split(['?', '#']).next().unwrap_or(""), range.as_deref());
+    }
     let Some(encoded) = rest.strip_prefix("f/") else {
         return simple(&mut out, "404 Not Found");
     };
@@ -93,7 +100,7 @@ pub fn allowed(path: &Path, roots: &Roots) -> bool {
         .unwrap_or(false)
 }
 
-fn simple(out: &mut TcpStream, status: &str) -> io::Result<()> {
+pub(crate) fn simple(out: &mut TcpStream, status: &str) -> io::Result<()> {
     write!(
         out,
         "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -128,7 +135,7 @@ pub fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
     }
 }
 
-fn serve_file(out: &mut TcpStream, path: &Path, range: Option<&str>, head: bool) -> io::Result<()> {
+pub(crate) fn serve_file(out: &mut TcpStream, path: &Path, range: Option<&str>, head: bool) -> io::Result<()> {
     let Ok(mut file) = File::open(path) else {
         return simple(out, "404 Not Found");
     };
@@ -224,6 +231,95 @@ pub fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+pub fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// Rewrites every address in an HLS playlist (segments, sub-playlists, keys) so it
+/// goes through this proxy too; relative addresses are resolved against `base`.
+pub fn rewrite_playlist(text: &str, base: &url::Url, proxy: &str) -> String {
+    let wrap = |u: &str| -> String {
+        match base.join(u.trim()) {
+            Ok(abs) => format!("{proxy}{}", percent_encode(abs.as_str())),
+            Err(_) => u.to_string(),
+        }
+    };
+    let mut out = String::with_capacity(text.len() * 2);
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            out.push('\n');
+            continue;
+        }
+        if !t.starts_with('#') {
+            out.push_str(&wrap(t));
+        } else if let Some(i) = t.find("URI=\"") {
+            let start = i + 5;
+            match t[start..].find('"') {
+                Some(len) => {
+                    out.push_str(&t[..start]);
+                    out.push_str(&wrap(&t[start..start + len]));
+                    out.push_str(&t[start + len..]);
+                }
+                None => out.push_str(t),
+            }
+        } else {
+            out.push_str(t);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// IPTV: fetches a live stream for the built-in player the way a media player
+/// would (VLC's user agent, no CORS limits). Playlists are rewritten so their
+/// segments come through here as well; everything else is relayed as it arrives.
+fn stream_proxy(out: &mut TcpStream, url: &str, proxy: &str) -> io::Result<()> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return simple(out, "400 Bad Request");
+    }
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(12))
+            .timeout_read(Duration::from_secs(30))
+            .user_agent("VLC/3.0.21 LibVLC/3.0.21")
+            .build()
+    });
+    let resp = match agent.get(url).call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(code, _)) => return simple(out, &format!("{code} Upstream")),
+        Err(_) => return simple(out, "502 Bad Gateway"),
+    };
+    let final_url = url::Url::parse(resp.get_url()).or_else(|_| url::Url::parse(url));
+    let ctype = resp.content_type().to_ascii_lowercase();
+    let path_is_playlist = final_url.as_ref().map(|u| u.path().ends_with(".m3u8") || u.path().ends_with(".m3u")).unwrap_or(false);
+    let cors = "Access-Control-Allow-Origin: *\r\nCache-Control: no-cache\r\n";
+    if ctype.contains("mpegurl") || path_is_playlist {
+        let mut body = Vec::new();
+        resp.into_reader().take(8 * 1024 * 1024).read_to_end(&mut body)?;
+        let text = String::from_utf8_lossy(&body);
+        let Ok(base) = final_url else { return simple(out, "502 Bad Gateway") };
+        let rewritten = rewrite_playlist(&text, &base, proxy);
+        return write!(
+            out,
+            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n{cors}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
+            rewritten.len(),
+            rewritten
+        );
+    }
+    let ctype = if ctype.is_empty() { "application/octet-stream".to_string() } else { ctype };
+    let length = resp.header("Content-Length").map(|l| format!("Content-Length: {l}\r\n")).unwrap_or_default();
+    write!(out, "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\n{cors}{length}Connection: close\r\n\r\n")?;
+    io::copy(&mut resp.into_reader(), out)?;
+    Ok(())
+}
+
 /// YouTube rejects embeds without an HTTP referrer (error 153), which is what a
 /// `tauri://` page sends. This page is served over HTTP, embeds the player and
 /// relays the IFrame API messages in both directions.
@@ -267,6 +363,45 @@ mod tests {
         let mut r = Vec::new();
         s.read_to_end(&mut r).unwrap();
         String::from_utf8_lossy(&r).into_owned()
+    }
+
+    #[test]
+    fn playlists_are_rewritten_through_the_proxy() {
+        let base = url::Url::parse("https://cdn.example.com/live/ch1/index.m3u8").unwrap();
+        let text = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:6,\nseg1.ts\nhttps://other.example/seg2.ts\n";
+        let out = rewrite_playlist(text, &base, "http://127.0.0.1:1/t/tv?u=");
+        assert!(out.contains("URI=\"http://127.0.0.1:1/t/tv?u=https%3A%2F%2Fcdn.example.com%2Flive%2Fch1%2Fkey.bin\""));
+        assert!(out.contains("\nhttp://127.0.0.1:1/t/tv?u=https%3A%2F%2Fcdn.example.com%2Flive%2Fch1%2Fseg1.ts\n"));
+        assert!(out.contains("\nhttp://127.0.0.1:1/t/tv?u=https%3A%2F%2Fother.example%2Fseg2.ts\n"));
+        assert!(out.contains("#EXTINF:6,"));
+    }
+
+    #[test]
+    #[ignore = "needs network"]
+    fn proxies_a_live_stream() {
+        let roots: Roots = Arc::new(RwLock::new(vec![]));
+        let port = start("tok".into(), roots).unwrap();
+        let master = get(port, &format!("/tok/tv?u={}", percent_encode("https://operativmm.az/tvs/arb24/stream/index.m3u8")), "");
+        assert!(master.starts_with("HTTP/1.1 200"), "{master}");
+        let sub = master.lines().find(|l| l.starts_with("http://127.0.0.1")).expect("variant").to_string();
+        let media = get(port, sub.split_once(&format!("{port}")).unwrap().1, "");
+        assert!(media.contains("#EXTINF"), "{media}");
+        let seg = media.lines().find(|l| l.starts_with("http://127.0.0.1")).expect("segment").to_string();
+        let data = get(port, seg.split_once(&format!("{port}")).unwrap().1, "");
+        assert!(data.starts_with("HTTP/1.1 200"));
+        assert!(data.len() > 10_000, "segment too small: {}", data.len());
+    }
+
+    /// Manual check: `DOTBASE_SERVE_SECS=300 cargo test serve_for_manual_check -- --ignored --nocapture`
+    /// keeps the server up on a printed port with token "tok".
+    #[test]
+    #[ignore = "manual"]
+    fn serve_for_manual_check() {
+        let roots: Roots = Arc::new(RwLock::new(vec![]));
+        let port = start("tok".into(), roots).unwrap();
+        println!("PORT={port}");
+        let secs = std::env::var("DOTBASE_SERVE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+        thread::sleep(Duration::from_secs(secs));
     }
 
     #[test]

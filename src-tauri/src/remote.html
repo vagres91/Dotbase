@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<title>DotBase</title>
+<style>
+:root{--bg:#0b0d14;--card:#151926;--line:#232838;--tx:#eef0f6;--mut:#8a91a6;--music:#ff5b37;--tv:#8b4af0;--edu:#2f93d6;--acc:#ff5b37}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.hide{display:none!important}
+header{position:sticky;top:0;z-index:5;background:rgba(11,13,20,.92);backdrop-filter:blur(14px);padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;letter-spacing:1px;font-size:17px}.logo b{color:var(--acc)}
+.tabs{display:flex;gap:6px;margin-top:10px}
+.tabs button{flex:1;padding:9px 0;border-radius:10px;background:var(--card);font-weight:600;font-size:14px;color:var(--mut)}
+.tabs button.on{background:var(--acc);color:#fff}
+#q{width:100%;margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx);font:inherit;outline:none}
+main{padding:8px 12px 140px}
+.row{display:flex;align-items:center;gap:12px;padding:9px 6px;border-radius:12px}
+.row:active{background:var(--card)}
+.row.cur b{color:var(--acc)}
+.cv{width:46px;height:46px;border-radius:9px;background:var(--card) center/cover;flex:none;display:grid;place-items:center;color:var(--mut);font-size:18px}
+.row div{min-width:0;flex:1}
+.row b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.off{opacity:.45}
+.group{margin:16px 6px 4px;font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--mut)}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login .box{width:100%;max-width:340px;text-align:center}
+.login h1{font-size:26px;margin:0 0 6px}.login p{color:var(--mut);margin:0 0 22px}
+#pin{width:100%;font:700 28px/1 ui-monospace,monospace;letter-spacing:10px;text-align:center;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);outline:none}
+.big{width:100%;margin-top:14px;padding:14px;border-radius:14px;background:var(--acc);color:#fff;font-weight:700}
+#err{color:#ff6b6b;min-height:20px;margin-top:10px;font-size:14px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(21,25,38,.97);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom) + 10px)}
+.bar .top{display:flex;align-items:center;gap:12px}
+.bar .cv{width:44px;height:44px}
+.ctl{display:flex;gap:4px}.ctl button{width:42px;height:42px;border-radius:50%;display:grid;place-items:center}
+.ctl .pp{background:var(--tx);color:var(--bg)}
+.bar input{width:100%;margin-top:8px;accent-color:var(--acc)}
+.remote{padding:20px 8px;text-align:center}
+.remote .art{width:min(72vw,300px);aspect-ratio:1;margin:10px auto 18px;border-radius:18px;background:var(--card) center/cover;display:grid;place-items:center;color:var(--mut);font-size:46px}
+.remote h2{margin:0;font-size:21px}.remote p{color:var(--mut);margin:4px 0 20px}
+.remote .ctl{justify-content:center;gap:18px}.remote .ctl button{width:60px;height:60px;background:var(--card)}
+.remote .ctl .pp{width:74px;height:74px;background:var(--acc);color:#fff}
+.note{color:var(--mut);font-size:13px;margin-top:22px}
+.vid{position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column}
+.vid header{background:#000;border:0;display:flex;align-items:center;gap:10px}
+.vid video{flex:1;width:100%;min-height:0;background:#000}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+</style>
+</head>
+<body>
+<section class="login hide" id="login"><div class="box">
+  <div class="logo" style="font-size:22px;margin-bottom:18px">DOT<b>BASE</b></div>
+  <h1>Enter PIN</h1><p>You'll find it on your computer in DotBase → Settings → Phone access.</p>
+  <input id="pin" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
+  <button class="big" id="go">Connect</button><div id="err"></div>
+</div></section>
+
+<section id="app" class="hide">
+  <header>
+    <div class="logo">DOT<b>BASE</b></div>
+    <div class="tabs"><button data-t="music" class="on">Music</button><button data-t="videos">Videos</button><button data-t="remote">Remote</button></div>
+    <input id="q" placeholder="Search…" autocomplete="off">
+  </header>
+  <main id="list"></main>
+  <div class="bar hide" id="bar">
+    <div class="top"><div class="cv" id="bCv"></div><div style="flex:1;min-width:0" class="row"><div><b id="bT"></b><span id="bA"></span></div></div>
+      <div class="ctl"><button id="bPrev"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button><button class="pp" id="bPP"></button><button id="bNext"><svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button></div></div>
+    <input type="range" id="bSeek" min="0" max="1000" value="0">
+  </div>
+</section>
+<audio id="au" preload="auto"></audio>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const I = { play: '<svg viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M7 4h3v16H7zM14 4h3v16h-3z"/></svg>', note: '♪' };
+const S = { tab: 'music', lib: null, q: '', queue: [], pos: -1, nowTimer: null };
+const au = $('#au');
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) { showLogin(); throw new Error('login'); }
+  return r.json();
+}
+function showLogin() { $('#app').classList.add('hide'); $('#login').classList.remove('hide'); $('#pin').focus(); }
+async function login() {
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: $('#pin').value }) });
+  if (r.ok) { $('#login').classList.add('hide'); start(); return; }
+  $('#err').textContent = r.status === 429 ? 'Too many tries. Wait a minute.' : 'Wrong PIN.';
+  $('#pin').value = '';
+}
+$('#go').onclick = login;
+$('#pin').onkeydown = (e) => { if (e.key === 'Enter') login(); };
+
+async function start() {
+  try { S.lib = await api('/api/lib'); } catch { return; }
+  $('#app').classList.remove('hide');
+  render();
+}
+const fmt = (s) => { if (!isFinite(s) || s < 0) return ''; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const match = (...f) => { const q = S.q.trim().toLowerCase(); return !q || f.some(x => String(x || '').toLowerCase().includes(q)); };
+
+function render() {
+  clearInterval(S.nowTimer);
+  $('#q').classList.toggle('hide', S.tab === 'remote');
+  document.documentElement.style.setProperty('--acc', S.tab === 'videos' ? 'var(--tv)' : 'var(--music)');
+  const L = $('#list');
+  if (S.tab === 'music') {
+    const list = S.lib.music.filter(t => match(t.title, t.artist, t.album));
+    S.view = list;
+    L.innerHTML = list.length ? list.map((t, i) => `<div class="row ${t.ok ? '' : 'off'} ${S.queue[S.pos] && S.queue[S.pos].id === t.id ? 'cur' : ''}" data-i="${i}">
+      <div class="cv" ${t.cover ? `style="background-image:url('/m/${t.cover}')"` : ''}>${t.cover ? '' : I.note}</div>
+      <div><b>${esc(t.title)}</b><span>${esc(t.artist || 'Unknown artist')}${t.album ? ' · ' + esc(t.album) : ''}</span></div><span style="flex:none">${fmt(t.duration)}</span></div>`).join('')
+      : '<div class="empty">No songs</div>';
+    L.querySelectorAll('[data-i]').forEach(r => r.onclick = () => playList(S.view, +r.dataset.i));
+  } else if (S.tab === 'videos') {
+    const list = S.lib.videos.filter(v => match(v.name, v.group));
+    let html = '', last = null;
+    list.forEach((v, i) => {
+      if (v.cat + v.group !== last) { last = v.cat + v.group; html += `<div class="group">${v.cat === 'edu' ? 'Edu · ' : ''}${esc(v.group)}</div>`; }
+      html += `<div class="row ${v.ok ? '' : 'off'}" data-v="${i}"><div class="cv">▶</div><div><b>${esc(v.name.replace(/[._]/g, ' '))}</b><span>${v.ok ? 'Tap to play' : 'This format plays only on the computer'}</span></div></div>`;
+    });
+    L.innerHTML = html || '<div class="empty">No videos</div>';
+    L.querySelectorAll('[data-v]').forEach(r => r.onclick = () => { const v = list[+r.dataset.v]; if (v.ok) openVideo(v); });
+  } else {
+    L.innerHTML = `<div class="remote"><div class="art" id="rArt">${I.note}</div><h2 id="rT">Nothing playing</h2><p id="rA">Start something on the computer</p>
+      <div class="ctl"><button data-c="prev"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button><button class="pp" data-c="toggle" id="rPP">${I.play}</button><button data-c="next"><svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button></div>
+      <div class="note">Controls what's playing on your computer.</div></div>`;
+    L.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => { await api('/api/cmd', { cmd: b.dataset.c }); setTimeout(poll, 300); });
+    poll(); S.nowTimer = setInterval(poll, 2500);
+  }
+}
+async function poll() {
+  let r; try { r = await api('/api/now'); } catch { return; }
+  const n = r.now, t = $('#rT'); if (!t) return;
+  t.textContent = n ? n.title : 'Nothing playing';
+  $('#rA').textContent = n ? [n.artist, n.album].filter(Boolean).join(' · ') : 'Start something on the computer';
+  $('#rPP').innerHTML = n && n.playing ? I.pause : I.play;
+  const art = $('#rArt'); art.style.backgroundImage = n && n.cover ? `url('/m/${n.cover}')` : ''; art.textContent = n && n.cover ? '' : '♪';
+}
+
+function playList(list, i) { S.queue = list.filter(t => t.ok); S.pos = Math.max(0, S.queue.indexOf(list[i])); load(); }
+function load() {
+  const t = S.queue[S.pos]; if (!t) return;
+  au.src = '/m/' + t.id; au.play().catch(() => {});
+  $('#bar').classList.remove('hide');
+  $('#bT').textContent = t.title; $('#bA').textContent = t.artist || '';
+  $('#bCv').style.backgroundImage = t.cover ? `url('/m/${t.cover}')` : ''; $('#bCv').textContent = t.cover ? '' : '♪';
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: t.cover ? [{ src: '/m/' + t.cover, sizes: '512x512' }] : [] });
+    navigator.mediaSession.setActionHandler('nexttrack', next);
+    navigator.mediaSession.setActionHandler('previoustrack', prev);
+  }
+  if (S.tab === 'music') render();
+}
+const next = () => { if (!S.queue.length) return; S.pos = (S.pos + 1) % S.queue.length; load(); };
+const prev = () => { if (au.currentTime > 3) { au.currentTime = 0; return; } S.pos = (S.pos - 1 + S.queue.length) % S.queue.length; load(); };
+au.onended = next;
+const ppIcon = () => { $('#bPP').innerHTML = au.paused ? I.play : I.pause; };
+au.onplay = au.onpause = ppIcon; ppIcon();
+au.ontimeupdate = () => { const s = $('#bSeek'); if (au.duration && document.activeElement !== s) s.value = au.currentTime / au.duration * 1000; };
+$('#bSeek').oninput = (e) => { if (au.duration) au.currentTime = e.target.value / 1000 * au.duration; };
+$('#bPP').onclick = () => au.paused ? au.play() : au.pause();
+$('#bNext').onclick = next; $('#bPrev').onclick = prev;
+
+function openVideo(v) {
+  au.pause();
+  const d = document.createElement('div'); d.className = 'vid';
+  d.innerHTML = `<header><button id="vx" style="font-size:26px;padding:0 6px">‹</button><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.name)}</b></header><video controls autoplay playsinline src="/m/${v.id}"></video>`;
+  document.body.appendChild(d);
+  d.querySelector('#vx').onclick = () => d.remove();
+}
+
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
+  S.tab = b.dataset.t; document.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); render(); scrollTo(0, 0);
+});
+let qt; $('#q').oninput = (e) => { S.q = e.target.value; clearTimeout(qt); qt = setTimeout(render, 150); };
+start();
+</script>
+</body>
+</html>

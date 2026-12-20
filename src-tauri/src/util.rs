@@ -59,3 +59,11 @@ pub fn cmd<S: AsRef<std::ffi::OsStr>>(program: S) -> std::process::Command {
     }
     c
 }
+
+/// The user's home folder (USERPROFILE on Windows, HOME elsewhere).
+pub fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+}

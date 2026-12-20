@@ -2,12 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>DotBase</title>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="star.css">
+  <link rel="stylesheet" href="link.css">
+  <link rel="stylesheet" href="iptv.css">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="plus.css">
+  <link rel="stylesheet" href="splash.css">
+  <link rel="stylesheet" href="phone.css">
+  <link rel="stylesheet" href="store.css">
+  <link rel="stylesheet" href="pdev.css">
 </head>
 <body data-cat="home">
+  <div id="splash" aria-hidden="true">
+    <div class="sp-ball"></div>
+    <svg class="sp-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="22.9"/></svg>
+    <div class="sp-logo"></div>
+  </div>
+  <script src="splash.js"></script>
   <div id="app">
     <header class="topbar">
       <div class="logo" id="logo"></div>
@@ -32,14 +47,33 @@
   </div>
   <div id="toasts"></div>
   <audio id="audio" preload="auto"></audio>
+  <audio id="audio2" preload="auto"></audio>
 
   <script src="bridge.js"></script>
   <script src="icons.js"></script>
   <script src="mock-loader.js"></script>
   <script src="vendor/astronomy.js"></script>
-  
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/satellite.js"></script>
   <script src="star.js"></script>
+  <script src="link.js"></script>
+  <script src="vendor/hls.js"></script>
+  <script src="iptv.js"></script>
   <script src="voice.js"></script>
+  <script src="extras.js"></script>
+  <script src="nowplaying.js"></script>
+  <script src="tvplus.js"></script>
+  <script src="mediaplus.js"></script>
+  <script src="musicplus.js"></script>
+  <script src="eduplus.js"></script>
+  <script src="iss.js"></script>
+  <script src="phone.js"></script>
+  <script src="vendor/pdf-lib.js"></script>
+  <script src="vendor/pdf.js"></script>
+  <script src="vendor/mammoth.js"></script>
+  <script src="vendor/xlsx.js"></script>
+  <script src="store.js"></script>
+  <script src="pdev.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

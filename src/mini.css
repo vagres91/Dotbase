@@ -1,0 +1,24 @@
+@font-face { font-family: 'DM Sans'; font-weight: 100 1000; src: url('fonts/dm-sans-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'DM Sans'; font-weight: 100 1000; src: url('fonts/dm-sans-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02AF; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; font-family: 'DM Sans', system-ui, sans-serif; color: #ecedf2; user-select: none; }
+button { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mini { position: relative; height: 100vh; display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 12px; background: #11131a; border: 1px solid #2a2f3d; border-radius: 14px; overflow: hidden; }
+.glow { position: absolute; inset: -40%; background: radial-gradient(circle at 20% 50%, var(--c, #ff5b37) 0%, transparent 55%); opacity: .28; pointer-events: none; transition: background .6s; }
+.cv { width: 78px; height: 78px; flex: none; border-radius: 10px; background: #1d2130 center/cover; position: relative; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+.meta { flex: 1; min-width: 0; position: relative; }
+.meta b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta span { display: block; font-size: 12.5px; color: #9aa0b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.12); margin-top: 10px; cursor: pointer; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--c, #ff5b37); }
+.ctl { display: flex; align-items: center; gap: 2px; position: relative; }
+.ctl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.ctl button:hover { background: rgba(255,255,255,.08); }
+.ctl .pp { width: 42px; height: 42px; background: #ecedf2; color: #11131a; }
+.ctl .pp:hover { background: #fff; }
+.ctl svg polygon { fill: currentColor; }
+.side { display: flex; flex-direction: column; gap: 4px; position: relative; }
+.side button { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: #7d8396; }
+.side button:hover { background: rgba(255,255,255,.08); color: #fff; }
+.side svg { width: 14px; height: 14px; }

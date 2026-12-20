@@ -1,0 +1,294 @@
+/* ================= DotBase · iPhone =================
+   Phone layout, tuned for iPhone 14 Pro (393 × 852 pt, Dynamic Island).
+   Everything is scoped to :root[data-platform="ios"], so the desktop app never sees it.
+   The page runs edge to edge (viewport-fit=cover): the top bar fills the area behind the
+   Dynamic Island and the tab bar fills the area behind the home indicator, so there are no bars. */
+
+:root[data-platform="ios"] {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --tabbar: 50px;
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-platform="ios"] body {
+  background: var(--bg);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+:root[data-platform="ios"] input, :root[data-platform="ios"] textarea { -webkit-user-select: text; user-select: text; }
+:root[data-platform="ios"] ::-webkit-scrollbar { display: none; }
+
+/* ---------- Skeleton ---------- */
+:root[data-platform="ios"] #app {
+  height: 100vh; height: 100dvh;
+  grid-template-rows: auto 1fr;
+}
+:root[data-platform="ios"] .body,
+:root[data-platform="ios"] .body.no-side { grid-template-columns: 1fr; position: relative; }
+:root[data-platform="ios"] .main {
+  padding: 16px calc(14px + var(--sar)) calc(var(--tabbar) + var(--sab) + 24px) calc(14px + var(--sal));
+  -webkit-overflow-scrolling: touch;
+}
+:root[data-platform="ios"] .main.flush { padding: 0 0 calc(var(--sab) + 12px); }
+:root[data-platform="ios"] body:not([data-cat="home"]) .main {
+  background:
+    radial-gradient(300px 260px at 0% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(340px 300px at 100% 45%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
+    var(--bg);
+  background-attachment: local;
+}
+
+/* ---------- Top bar: reaches up behind the Dynamic Island ---------- */
+:root[data-platform="ios"] .topbar {
+  grid-template-columns: 1fr auto; grid-template-rows: 48px auto;
+  padding: var(--sat) calc(10px + var(--sar)) 0 calc(14px + var(--sal));
+  column-gap: 8px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  position: relative; z-index: 20;
+}
+:root[data-platform="ios"] .logo { min-width: 0; }
+:root[data-platform="ios"] .logo .mark { width: 30px; height: 30px; }
+:root[data-platform="ios"] .logo .word { font-size: 18px; }
+:root[data-platform="ios"] .top-actions { gap: 2px; }
+:root[data-platform="ios"] .icon-btn { width: 40px; height: 40px; }
+:root[data-platform="ios"] #btnMic, :root[data-platform="ios"] .search kbd { display: none !important; }
+:root[data-platform="ios"] .ph-add-btn { display: none; }
+:root[data-platform="ios"] body[data-cat="photos"] .ph-add-btn { display: grid; color: var(--accent); }
+/* Search: hidden until the magnifier is tapped (or while it has text) */
+:root[data-platform="ios"] .search {
+  grid-column: 1 / -1; grid-row: 2; width: 100%; height: 0; margin: 0; padding: 0 12px;
+  opacity: 0; overflow: hidden; border-width: 0; transition: height .2s, opacity .2s, margin .2s;
+}
+:root[data-platform="ios"].ph-search .search,
+:root[data-platform="ios"] .search:focus-within { height: 42px; opacity: 1; margin: 2px 0 10px; border-width: 1px; }
+:root[data-platform="ios"].ph-search .ph-search-btn { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------- Sidebar becomes the bottom tab bar ---------- */
+:root[data-platform="ios"] .sidebar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  flex-direction: row; align-items: stretch; gap: 2px; overflow-x: auto; overflow-y: hidden;
+  padding: 6px calc(8px + var(--sar)) calc(var(--sab) + 4px) calc(8px + var(--sal));
+  border-right: 0; border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  scroll-snap-type: x proximity;
+}
+:root[data-platform="ios"] .body.no-side .sidebar { display: none; }
+:root[data-platform="ios"] .side-label, :root[data-platform="ios"] .side-foot,
+:root[data-platform="ios"] .sidebar > :not(.tab) { display: none !important; }
+:root[data-platform="ios"] .sidebar .tab {
+  flex: 1 0 auto; min-width: 64px; max-width: 96px; height: var(--tabbar);
+  flex-direction: column; justify-content: center; gap: 3px; padding: 4px 6px;
+  font-size: 10px; font-weight: 600; text-align: center; border-radius: 12px; scroll-snap-align: start;
+}
+:root[data-platform="ios"] .sidebar .tab > span:not(.count):not(.ti) {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+:root[data-platform="ios"] .sidebar .tab svg { width: 20px; height: 20px; }
+:root[data-platform="ios"] .sidebar .tab.active { background: transparent; color: var(--accent); }
+:root[data-platform="ios"] .sidebar .tab.active::before { left: 30%; right: 30%; top: 0; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
+:root[data-platform="ios"] .sidebar .tab .count {
+  position: absolute; top: 3px; left: calc(50% + 8px); margin: 0; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 8px; font-size: 9.5px; line-height: 16px; background: var(--panel-2); color: var(--muted);
+}
+:root[data-platform="ios"] .sidebar .tab .count:empty { display: none; }
+
+/* ---------- Home ---------- */
+:root[data-platform="ios"] .home {
+  height: auto; min-height: 100%; justify-content: flex-start; gap: 22px;
+  padding: 26px calc(16px + var(--sar)) calc(var(--sab) + 24px) calc(16px + var(--sal)); overflow: visible;
+}
+:root[data-platform="ios"] .home::before { position: fixed; }
+:root[data-platform="ios"] .home-greet { text-align: left; align-self: stretch; }
+:root[data-platform="ios"] .home-greet h1 { font-size: 32px; letter-spacing: -1px; }
+:root[data-platform="ios"] .home-greet p { font-size: 14px; }
+:root[data-platform="ios"] .tiles {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%;
+}
+:root[data-platform="ios"] .tile { width: auto; height: auto; aspect-ratio: 1 / 1.02; border-radius: 22px; gap: 12px; }
+:root[data-platform="ios"] .tile:hover { transform: none; }
+:root[data-platform="ios"] .tile:active { transform: scale(.97); filter: brightness(1.05); }
+:root[data-platform="ios"] .tile .ic { width: 60px; height: 60px; border-radius: 18px; }
+:root[data-platform="ios"] .tile .ic svg { width: 30px; height: 30px; }
+:root[data-platform="ios"] .tile .ct { margin-top: -6px; }
+:root[data-platform="ios"] .recent-strip { width: 100%; }
+:root[data-platform="ios"] .recent-row { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+:root[data-platform="ios"] .home-foot { display: none; }
+
+/* ---------- Common pieces ---------- */
+:root[data-platform="ios"] .page-head { flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+:root[data-platform="ios"] .page-head h1 { font-size: 26px; }
+:root[data-platform="ios"] .page-head > * { min-width: 0; max-width: 100%; }
+:root[data-platform="ios"] .btn-row { flex-wrap: wrap; }
+:root[data-platform="ios"] .section-title { margin: 22px 0 12px; }
+:root[data-platform="ios"] .empty { padding: 36px 18px; }
+:root[data-platform="ios"] .empty code { max-width: 100%; overflow-wrap: anywhere; }
+:root[data-platform="ios"] .empty [data-open-folder] { display: none; }
+:root[data-platform="ios"] .main img, :root[data-platform="ios"] .main video { max-width: 100%; }
+
+/* Hover-only buttons are always visible on touch */
+:root[data-platform="ios"] .card .art .play-fab, :root[data-platform="ios"] .art-more, :root[data-platform="ios"] .hover-play,
+:root[data-platform="ios"] .yt-play, :root[data-platform="ios"] .yt-tools, :root[data-platform="ios"] .course .edit,
+:root[data-platform="ios"] .tv-star, :root[data-platform="ios"] .vn-del { opacity: 1 !important; transform: none !important; }
+:root[data-platform="ios"] .card .art .play-fab { width: 38px; height: 38px; }
+:root[data-platform="ios"] .ph:hover img, :root[data-platform="ios"] .ph:hover .bg, :root[data-platform="ios"] .card:hover .art { transform: none; }
+
+/* ---------- Grids: two columns, lists one column ---------- */
+:root[data-platform="ios"] .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+:root[data-platform="ios"] .pl-list, :root[data-platform="ios"] .lesson-cards, :root[data-platform="ios"] .yt-grid { grid-template-columns: 1fr; }
+:root[data-platform="ios"] .courses { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:root[data-platform="ios"] .course { padding: 14px; }
+:root[data-platform="ios"] .ph-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+:root[data-platform="ios"] .ph { border-radius: 6px; }
+:root[data-platform="ios"] .ph-toolbar { flex-wrap: wrap; }
+:root[data-platform="ios"] .ph-toolbar .zoom { display: none; }
+:root[data-platform="ios"] .lk-grid, :root[data-platform="ios"] .tv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px; }
+:root[data-platform="ios"] .posters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
+:root[data-platform="ios"] .poster h4, :root[data-platform="ios"] .poster p { font-size: 12.5px; }
+:root[data-platform="ios"] .poster .pic { border-radius: 10px; }
+:root[data-platform="ios"] .poster .pic .badge { left: 6px; top: 6px; font-size: 9.5px; padding: 3px 6px; }
+:root[data-platform="ios"] .poster .pic .hover-play { opacity: 0 !important; }
+:root[data-platform="ios"] .stat-row, :root[data-platform="ios"] .stat-tiles, :root[data-platform="ios"] .iss-now,
+:root[data-platform="ios"] .dg-items, :root[data-platform="ios"] .mem-row, :root[data-platform="ios"] .decks { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+
+/* Link and IPTV pages have their own desktop padding on top of .main's */
+:root[data-platform="ios"] .lk-wrap, :root[data-platform="ios"] .tv-wrap { padding: 0; }
+:root[data-platform="ios"] .lk-card { padding: 12px; gap: 10px; }
+:root[data-platform="ios"] .lk-foot { flex-wrap: wrap; row-gap: 4px; font-size: 11px; }
+:root[data-platform="ios"] .tv-ch { gap: 9px; padding: 8px; }
+:root[data-platform="ios"] .tv-ch .tv-logo { width: 38px; height: 38px; flex: none; }
+:root[data-platform="ios"] .tv-ch .tv-star { display: none; }
+:root[data-platform="ios"] .tv-chm { min-width: 0; flex: 1; }
+/* Link: address on its own row, category + buttons below */
+:root[data-platform="ios"] .lk-saver { flex-wrap: wrap; }
+:root[data-platform="ios"] .lk-saver .lk-url { flex: 1 1 calc(100% - 40px); min-width: 0; }
+:root[data-platform="ios"] .lk-saver .lk-cat { flex: 1 1 auto; min-width: 0; }
+/* IPTV channel-list cards: buttons wrap under the name */
+:root[data-platform="ios"] .tv-list { flex-wrap: wrap; }
+:root[data-platform="ios"] .tv-list-m { flex: 1 1 calc(100% - 60px); }
+:root[data-platform="ios"] .tv-list .btn { height: 34px; padding: 0 12px; }
+
+/* TV */
+:root[data-platform="ios"] .tv-hero { border-radius: 18px; min-height: 240px; height: auto; }
+:root[data-platform="ios"] .tv-hero .in { left: 16px; right: 16px; bottom: 16px; max-width: none; }
+:root[data-platform="ios"] .tv-hero h2 { font-size: 26px; }
+:root[data-platform="ios"] .tv-hero p { font-size: 13px; margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+:root[data-platform="ios"] .tv-hero .prog { width: 100%; }
+:root[data-platform="ios"] .row-scroll { grid-auto-columns: 72%; gap: 12px; margin: 0 -14px; padding: 0 14px 6px; scroll-snap-type: x mandatory; }
+:root[data-platform="ios"] .row-scroll > * { scroll-snap-align: start; }
+:root[data-platform="ios"] .ep { grid-template-columns: 128px 1fr; gap: 12px; padding: 8px; }
+:root[data-platform="ios"] .ep .no, :root[data-platform="ios"] .ep > div:last-child:not(:nth-child(3)) { display: none; }
+
+/* Edu */
+:root[data-platform="ios"] .continue { grid-template-columns: 1fr; }
+:root[data-platform="ios"] .continue .info { padding: 16px; }
+:root[data-platform="ios"] .continue .info h2 { font-size: 21px; }
+:root[data-platform="ios"] .lesson-card { grid-template-columns: 112px 1fr; gap: 12px; }
+:root[data-platform="ios"] .lesson { grid-template-columns: 40px 1fr 52px; padding: 12px; gap: 10px; }
+:root[data-platform="ios"] .lesson .mini { display: none; }
+
+/* Star */
+:root[data-platform="ios"] .star-grid, :root[data-platform="ios"] .stars-wrap, :root[data-platform="ios"] .tools { grid-template-columns: 1fr !important; }
+:root[data-platform="ios"] .sky-hero { grid-template-columns: 1fr; padding: 18px 16px; gap: 14px; border-radius: 18px; }
+:root[data-platform="ios"] .sky-hero h1 { font-size: 26px; }
+:root[data-platform="ios"] .sh-right { flex-direction: row; justify-content: space-between; grid-row: 1; padding: 0; }
+:root[data-platform="ios"] .sh-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; margin-top: 6px; }
+:root[data-platform="ios"] .sh-stats > div { padding: 10px 12px; }
+:root[data-platform="ios"] .sh-stats b { font-size: 18px; }
+:root[data-platform="ios"] .lp-see { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-platform="ios"] .lp-stats { flex-wrap: wrap; gap: 14px 22px; }
+:root[data-platform="ios"] .iss-row { grid-template-columns: 1fr auto !important; row-gap: 4px; }
+
+/* Settings and other wide controls */
+:root[data-platform="ios"] .icon-grid { grid-template-columns: repeat(6, 1fr); }
+:root[data-platform="ios"] .field .row { flex-wrap: wrap; }
+:root[data-platform="ios"] .field .row > input { min-width: 0; flex: 1 1 30%; }
+
+/* ---------- Modals and menus become bottom sheets ---------- */
+:root[data-platform="ios"] .modal-bg { place-items: end stretch; }
+:root[data-platform="ios"] .modal, :root[data-platform="ios"] .settings-modal, :root[data-platform="ios"] .modal.wide {
+  width: 100% !important; max-width: none !important; max-height: calc(100dvh - var(--sat) - 12px); overflow-y: auto;
+  border-radius: 22px 22px 0 0; border-bottom: 0;
+  padding: 22px calc(18px + var(--sar)) calc(18px + var(--sab)) calc(18px + var(--sal));
+  animation: sheetUp .26s cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-platform="ios"] .modal::before {
+  content: ''; display: block; width: 38px; height: 5px; border-radius: 3px; background: var(--line-2); margin: -10px auto 14px;
+}
+:root[data-platform="ios"] .modal .actions { position: sticky; bottom: calc(-18px - var(--sab)); margin: 20px -18px calc(-18px - var(--sab)); padding: 12px 18px calc(12px + var(--sab)); background: var(--panel); border-top: 1px solid var(--line); }
+:root[data-platform="ios"] .modal .actions .btn { flex: 1; justify-content: center; }
+@keyframes sheetUp { from { transform: translateY(40%); opacity: .4; } }
+
+:root[data-platform="ios"] .menu {
+  left: calc(8px + var(--sal)) !important; right: calc(8px + var(--sar)) !important;
+  top: auto !important; bottom: calc(8px + var(--sab)) !important;
+  width: auto !important; min-width: 0 !important; max-height: 70dvh; overflow-y: auto;
+  border-radius: 18px; padding: 8px; animation: sheetUp .22s cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-platform="ios"] .menu button { padding: 11px 12px; }
+
+/* ---------- Overlays (video, photo viewer, documents) ---------- */
+:root[data-platform="ios"] .overlay { padding: var(--sat) var(--sar) var(--sab) var(--sal); background: rgba(0, 0, 0, .96); }
+:root[data-platform="ios"] .overlay header { height: 52px; padding: 0 8px; gap: 6px; }
+:root[data-platform="ios"] .overlay header h3 { font-size: 14px; }
+:root[data-platform="ios"] .overlay header small { display: block; margin-left: 0; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+:root[data-platform="ios"] .overlay header .btn { height: 36px; padding: 0 12px; }
+:root[data-platform="ios"] .overlay .stage { padding: 0 0 8px; }
+:root[data-platform="ios"] .overlay video { border-radius: 0; width: 100%; }
+:root[data-platform="ios"] .overlay .nav { width: 40px; height: 40px; }
+:root[data-platform="ios"] .overlay .nav.l { left: 6px; } :root[data-platform="ios"] .overlay .nav.r { right: 6px; }
+:root[data-platform="ios"] .overlay iframe { width: 100%; border-radius: 0; }
+:root[data-platform="ios"] .vstage { grid-template-columns: 1fr !important; }
+:root[data-platform="ios"] .vnotes { position: absolute; inset: auto 0 0 0; max-height: 55%; z-index: 2; border-radius: 18px 18px 0 0; }
+
+/* Toasts above the tab bar */
+:root[data-platform="ios"] #toasts { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); top: calc(var(--sat) + 6px); bottom: auto; }
+:root[data-platform="ios"] .toast { width: 100%; }
+
+/* Music never shows on the phone */
+:root[data-platform="ios"] #player, :root[data-platform="ios"] .fp { display: none !important; }
+
+/* ---------- Landscape ---------- */
+@media (orientation: landscape) {
+  :root[data-platform="ios"] .tiles { grid-template-columns: repeat(3, 1fr); }
+  :root[data-platform="ios"] .tile { aspect-ratio: 1.6; }
+  :root[data-platform="ios"] .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :root[data-platform="ios"] .ph-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  :root[data-platform="ios"] .lk-grid, :root[data-platform="ios"] .tv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  :root[data-platform="ios"] .row-scroll { grid-auto-columns: 38%; }
+  :root[data-platform="ios"] .overlay header { height: 40px; }
+}
+
+/* Desktop-only actions: external players and keyboard hints */
+:root[data-platform="ios"] [data-p="ext"], :root[data-platform="ios"] .menu [data-m="ext"],
+:root[data-platform="ios"] .tv-idle span { display: none !important; }
+
+/* ---------- Computer sheet (phone.js): play over Wi-Fi, copy to the iPhone ---------- */
+.ph-pc-btn { display: none; }
+:root[data-platform="ios"] .ph-pc-btn { display: grid; }
+:root[data-platform="ios"] .pc-modal { min-height: 60dvh; }
+:root[data-platform="ios"] .pc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+:root[data-platform="ios"] .pc-head .sub { margin-bottom: 12px; }
+:root[data-platform="ios"] .pc-iptv { width: 100%; justify-content: center; margin-bottom: 12px; }
+:root[data-platform="ios"] .pc-tabs { display: flex; margin-bottom: 8px; }
+:root[data-platform="ios"] .pc-tabs button { flex: 1; }
+:root[data-platform="ios"] .pc-group { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); margin: 14px 2px 6px; }
+:root[data-platform="ios"] .pc-row { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); margin-bottom: 6px; }
+:root[data-platform="ios"] .pc-ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+:root[data-platform="ios"] .pc-ic svg { width: 17px; height: 17px; }
+:root[data-platform="ios"] .pc-m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+:root[data-platform="ios"] .pc-m b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-platform="ios"] .pc-m span { font-size: 11.5px; color: var(--muted); }
+:root[data-platform="ios"] .pc-prog { height: 4px; border-radius: 4px; background: var(--panel-2); overflow: hidden; margin-top: 4px; }
+:root[data-platform="ios"] .pc-prog i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+:root[data-platform="ios"] .pc-row .icon-btn { width: 36px; height: 36px; }
+
+:root[data-platform="ios"] .pc-help { margin-top: 8px; line-height: 1.45; }
+:root[data-platform="ios"] .pc-route { display: inline-block; vertical-align: middle; margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: rgba(61,220,132,.15); color: #3ddc84; letter-spacing: .3px; }
+:root[data-platform="ios"] .pc-route.off { background: rgba(229,72,77,.15); color: #ff6b6b; }

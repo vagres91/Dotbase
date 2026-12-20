@@ -1,19 +1,40 @@
+mod appstore;
 mod commands;
+mod lyrics_online;
 mod ffmpeg;
+mod iptv;
+mod lan;
+mod link;
+#[cfg(desktop)]
+mod nowplaying;
+#[cfg(mobile)]
+#[path = "mobile/nowplaying.rs"]
+mod nowplaying;
 mod library;
 mod net;
+mod pc;
+mod pdev;
 mod server;
 mod store;
 mod system;
+#[cfg(desktop)]
+mod tray;
+#[cfg(mobile)]
+#[path = "mobile/tray.rs"]
+mod tray;
 mod util;
 mod voice;
+#[cfg(desktop)]
+mod watcher;
+#[cfg(mobile)]
+#[path = "mobile/watcher.rs"]
 mod watcher;
 
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, RwLock},
 };
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use util::{err, Res};
 
 pub struct Core {
@@ -22,10 +43,11 @@ pub struct Core {
     pub cache: PathBuf,
     pub images: PathBuf,
     pub models: PathBuf,
+    pub mode: &'static str,
     pub port: u16,
     pub token: String,
     pub roots: server::Roots,
-    pub watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    pub watcher: Mutex<Option<watcher::Handle>>,
     pub thumb_lock: Mutex<()>,
     pub image_lock: Mutex<()>,
     pub video_lock: Mutex<()>,
@@ -48,17 +70,63 @@ pub(crate) fn use_root(app: &AppHandle) -> Res<()> {
     Ok(())
 }
 
+/// `dotbase --app music` (or `DOTBASE_APP=music`) opens only that part of DotBase.
+/// Valid: music, tv, edu, media, star, link, iptv, store, pdev. Anything else opens the whole of DotBase.
+fn requested_mode() -> &'static str {
+    let mut args = std::env::args().skip(1);
+    let mut asked: Option<String> = None;
+    while let Some(arg) = args.next() {
+        if let Some(value) = arg.strip_prefix("--app=") {
+            asked = Some(value.to_string());
+        } else if arg == "--app" {
+            asked = args.next();
+        }
+    }
+    let asked = asked.or_else(|| std::env::var("DOTBASE_APP").ok()).unwrap_or_default();
+    match asked.trim().to_lowercase().as_str() {
+        "music" => "music",
+        "tv" => "tv",
+        "edu" => "edu",
+        "media" | "photos" => "photos",
+        "star" => "star",
+        "link" => "link",
+        "iptv" => "iptv",
+        "store" => "store",
+        "pdev" => "pdev",
+        // `dotbase report.pdf` (no --app): open the file in Pdev.
+        "" if !pdev::startup_files().is_empty() => "pdev",
+        _ => "all",
+    }
+}
+
+fn window_title(mode: &str) -> &'static str {
+    match mode {
+        "music" => "DotBase Music",
+        "tv" => "DotBase TV",
+        "edu" => "DotBase Edu",
+        "photos" => "DotBase Media",
+        "star" => "DotBase Star",
+        "link" => "DotBase Link",
+        "iptv" => "DotBase IPTV",
+        "store" => "DotBase Store",
+        "pdev" => "DotBase Pdev",
+        _ => "DotBase",
+    }
+}
+
 fn build_core(app: &AppHandle) -> Result<Core, Box<dyn std::error::Error>> {
     let paths = app.path();
     let data = paths.app_data_dir()?;
     let cache = paths.app_cache_dir()?;
     let default_root = paths.document_dir().or_else(|_| paths.home_dir())?.join("DotBase");
+    voice::set_engine_dir(data.join("engine"));
     let token = util::random_hex(24)?;
     let roots: server::Roots = Arc::new(RwLock::new(Vec::new()));
     let port = server::start(token.clone(), Arc::clone(&roots))?;
     Ok(Core {
         store: store::Store::load(data.join("dotbase-data.json"), &default_root),
         tags: Default::default(),
+        mode: requested_mode(),
         cache,
         images: data.join("images"),
         models: data.join("models"),
@@ -75,16 +143,63 @@ fn build_core(app: &AppHandle) -> Result<Core, Box<dyn std::error::Error>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_opener::init());
+    builder
+        // dotlink://localhost/<id>: saved web pages of DotBase Link, served offline.
+        .register_uri_scheme_protocol("dotlink", link::serve)
         .setup(|app| {
             let core = build_core(app.handle())?;
+            let title = window_title(core.mode);
+            let suffix = if core.mode == "all" { String::new() } else { format!(".{}", core.mode) };
             app.manage(core);
+            app.manage(voice::Mic::default());
+            app.manage(lan::Lan::default());
+            app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
+            app.manage(iptv::Iptv::new(app.path().app_data_dir()?.join("iptv")));
+            app.manage(appstore::AppStore::new(&app.path().app_data_dir()?, &app.path().app_cache_dir()?));
+            app.manage(pdev::Pdev::new(app.path().app_cache_dir()?));
+            let mut hwnd = None;
+            if let Some(window) = app.get_webview_window("main") {
+                #[cfg(desktop)]
+                let _ = window.set_title(title);
+                // IPTV plays live streams with hls.js, which needs Media Source Extensions.
+                #[cfg(target_os = "linux")]
+                let _ = window.with_webview(|wv| {
+                    use webkit2gtk::{SettingsExt, WebViewExt};
+                    if let Some(settings) = wv.inner().settings() {
+                        settings.set_enable_mediasource(true);
+                    }
+                });
+                #[cfg(mobile)]
+                let _ = (&window, title);
+                #[cfg(target_os = "windows")]
+                {
+                    hwnd = window.hwnd().ok().map(|h| h.0 as usize);
+                }
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = &mut hwnd;
+            // Media keys and the system media widget send their commands to the page.
+            let keys = app.handle().clone();
+            app.manage(nowplaying::NowPlaying::start(&suffix, hwnd, move |key| {
+                if key == "raise" {
+                    tray::show_main(&keys);
+                } else {
+                    let _ = keys.emit_to("main", "media-key", key);
+                }
+            }));
             use_root(app.handle())?;
+            pc::load(app.handle());
+            tray::setup(app.handle());
+            commands::lan_autostart(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::media_info,
+            commands::app_info,
+            commands::create_shortcuts,
             commands::get_state,
             commands::scan,
             commands::scan_all,
@@ -94,6 +209,8 @@ pub fn run() {
             commands::open_folder,
             commands::show_in_folder,
             commands::open_document,
+            commands::embedded_lyrics,
+            commands::online_lyrics,
             commands::open_external,
             commands::open_planetarium,
             commands::set_progress,
@@ -109,8 +226,105 @@ pub fn run() {
             commands::save_profile,
             commands::voice_warmup,
             commands::voice_transcribe,
-            commands::fetch_json
+            commands::voice_install,
+            commands::voice_mic_start,
+            commands::voice_mic_stop,
+            commands::fetch_json,
+            commands::fetch_text,
+            commands::backup_export,
+            commands::backup_import,
+            commands::now_playing,
+            commands::now_playing_config,
+            commands::now_playing_status,
+            commands::subtitles_list,
+            commands::subtitle_extract,
+            commands::media_duplicates,
+            commands::trash_files,
+            commands::lan_info,
+            commands::lan_set,
+            commands::lan_pair,
+            commands::phone_cmd,
+            commands::mini_open,
+            commands::mini_close,
+            commands::show_main,
+            commands::media_import,
+            pc::pc_status,
+            pc::pc_connect,
+            pc::pc_disconnect,
+            pc::pc_library,
+            pc::pc_iptv_import,
+            pc::pc_download,
+            link::link_library,
+            link::link_save,
+            link::link_refresh,
+            link::link_import,
+            link::link_update,
+            link::link_delete,
+            link::link_save_category,
+            link::link_delete_category,
+            link::link_open_folder,
+            link::browser::link_open_private,
+            link::browser::link_open_browser,
+            link::browser::link_browser_nav,
+            link::browser::link_browser_save,
+            link::vault::link_vault_status,
+            link::vault::link_vault_setup,
+            link::vault::link_vault_unlock,
+            link::vault::link_vault_lock,
+            link::vault::link_vault_pages,
+            link::vault::link_vault_change_password,
+            link::vault::link_vault_move_in,
+            link::vault::link_vault_move_out,
+            iptv::iptv_state,
+            iptv::iptv_save,
+            iptv::iptv_add,
+            iptv::iptv_import,
+            iptv::iptv_refresh,
+            iptv::iptv_rename,
+            iptv::iptv_remove,
+            iptv::iptv_remove_stream,
+            iptv::iptv_list_text,
+            iptv::iptv_external,
+            appstore::store_settings,
+            appstore::store_set_settings,
+            appstore::store_registry,
+            appstore::store_releases,
+            appstore::store_deb_versions,
+            appstore::store_download,
+            appstore::store_install_deb,
+            appstore::store_remove_deb,
+            appstore::store_launch,
+            appstore::store_reveal,
+            appstore::store_tv_connect,
+            appstore::store_tv_apps,
+            appstore::store_tv_install,
+            appstore::store_tv_remove,
+            appstore::store_tv_launch,
+            appstore::store_test_log,
+            pdev::pdev_pick,
+            pdev::pdev_read,
+            pdev::pdev_save,
+            pdev::pdev_save_copy,
+            pdev::pdev_pick_dir,
+            pdev::pdev_write_in,
+            pdev::pdev_tools,
+            pdev::pdev_convert,
+            pdev::pdev_open,
+            pdev::pdev_reveal,
+            pdev::pdev_startup,
+            pdev::pdev_default_status,
+            pdev::pdev_make_default
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running DotBase");
+        .build(tauri::generate_context!())
+        .expect("error while building DotBase")
+        .run(|app, event| {
+            // iPhone / Mac: dotbase://pair?code=… (a TV's QR code scanned with the camera).
+            #[cfg(any(target_os = "ios", target_os = "macos"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                for url in urls {
+                    commands::open_pair_url(app, url.as_str());
+                }
+            }
+            let _ = (app, &event);
+        });
 }

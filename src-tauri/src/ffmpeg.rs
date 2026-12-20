@@ -77,6 +77,27 @@ pub fn video_thumb(input: &Path, output: &Path, duration: Option<f64>) -> bool {
     false
 }
 
+/// A JPEG `width` pixels wide (never larger than the picture), for DotBase TV covers and photos.
+pub fn scale_image(input: &Path, output: &Path, width: u32) -> bool {
+    let mut c = base();
+    c.arg("-i").arg(input);
+    c.args(["-frames:v", "1", "-vf", &format!("scale='min({width},iw)':-2"), "-q:v", "4"]).arg(output);
+    succeeded(&mut c, output)
+}
+
+/// A frame a minute in (or the first one, for a short video), `width` pixels wide, for DotBase TV.
+pub fn video_frame(input: &Path, output: &Path, width: u32) -> bool {
+    for at in ["60", "0"] {
+        let mut c = base();
+        c.args(["-ss", at]).arg("-i").arg(input);
+        c.args(["-frames:v", "1", "-vf", &format!("scale='min({width},iw)':-2"), "-q:v", "4"]).arg(output);
+        if succeeded(&mut c, output) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn convert_image(input: &Path, output: &Path) -> bool {
     let mut c = base();
     c.arg("-i").arg(input).args(["-frames:v", "1", "-q:v", "2"]).arg(output);
@@ -132,4 +153,62 @@ pub fn convert_video(input: &Path, output: &Path, progress: impl Fn(u32)) -> Res
         return Err("ffmpeg could not convert this video".into());
     }
     fs::rename(&part, output).map_err(err)
+}
+
+/// Text subtitle streams inside a video file (MKV/MP4). Picture subtitles
+/// (PGS, VobSub) cannot be turned into text and are left out.
+pub fn subtitle_streams(input: &Path) -> Vec<Value> {
+    let output = crate::util::cmd("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "s",
+            "-show_entries",
+            "stream=index,codec_name:stream_tags=language,title",
+            "-of",
+            "json",
+        ])
+        .arg(input)
+        .output();
+    let json: Value = output
+        .ok()
+        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
+        .unwrap_or(Value::Null);
+    json["streams"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, s)| {
+            matches!(
+                s["codec_name"].as_str(),
+                Some("subrip" | "ass" | "ssa" | "webvtt" | "mov_text" | "text")
+            )
+        })
+        .map(|(n, s)| {
+            let lang = s["tags"]["language"].as_str().unwrap_or("").to_string();
+            let title = s["tags"]["title"].as_str().unwrap_or("").to_string();
+            serde_json::json!({
+                "stream": n,
+                "lang": if lang == "und" { String::new() } else { lang },
+                "title": title,
+            })
+        })
+        .collect()
+}
+
+/// Writes subtitle stream number `stream` (counted among subtitle streams) as WebVTT.
+pub fn extract_subtitle(input: &Path, stream: usize, output: &Path) -> bool {
+    if output.is_file() {
+        return true;
+    }
+    let part = output.with_extension("part.vtt");
+    let mut c = base();
+    c.arg("-i").arg(input).args(["-map", &format!("0:s:{stream}"), "-f", "webvtt"]).arg(&part);
+    if succeeded(&mut c, &part) {
+        return fs::rename(&part, output).is_ok();
+    }
+    let _ = fs::remove_file(&part);
+    false
 }

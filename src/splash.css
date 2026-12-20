@@ -1,0 +1,69 @@
+/* ===== Açılış animasyonu ===== */
+#splash {
+  --sp-bg: #ffffff; --sp-ink: #000000;
+  --S: min(46vmin, 420px);           /* logo boyu */
+  position: fixed; inset: 0; z-index: 99999; overflow: hidden;
+  background: var(--sp-bg); color: var(--sp-ink);
+  display: grid; place-items: center; cursor: default;
+  transition: opacity .3s ease;
+}
+:root:not([data-theme="light"]) #splash { --sp-bg: #0a0b0f; --sp-ink: #ffffff; }
+#splash.done { opacity: 0; pointer-events: none; }
+
+#splash > * { position: absolute; left: 50%; top: 50%; }
+
+/* 1) Ekranı kaplayan yuvarlak küçülüp ortadaki noktaya dönüşür */
+#splash .sp-ball {
+  width: calc(var(--S) * .1276); aspect-ratio: 1; border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%) scale(var(--big, 40));
+  animation: sp-shrink .6s cubic-bezier(.7, 0, .25, 1) .05s forwards;
+}
+@keyframes sp-shrink { to { transform: translate(-50%, -50%) scale(1); } }
+
+/* 2) Noktadan küçük noktalar fırlar */
+#splash .sp-dot {
+  width: calc(var(--S) * .028); aspect-ratio: 1; border-radius: 50%;
+  background: currentColor; opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--a)) translateX(0);
+  animation: sp-fly .35s cubic-bezier(.2, .7, .3, 1) calc(.6s + var(--d)) forwards;
+}
+@keyframes sp-fly {
+  0%   { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateX(0); }
+  75%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateX(calc(var(--S) * .229)); }
+}
+
+/* 3) Dışında çember çizilir */
+#splash .sp-ring {
+  width: var(--S); height: var(--S); transform: translate(-50%, -50%) rotate(-90deg);
+  overflow: visible;
+}
+#splash .sp-ring circle {
+  fill: none; stroke: currentColor; stroke-width: 2.84; stroke-linecap: round;
+  stroke-dasharray: 144; stroke-dashoffset: 144;
+  animation: sp-draw .3s cubic-bezier(.6, 0, .3, 1) .85s forwards;
+}
+@keyframes sp-draw { to { stroke-dashoffset: 0; } }
+
+/* 4) Logo belirir (d ve b iki yana açılır) */
+#splash .sp-logo {
+  width: var(--S); height: var(--S); transform: translate(-50%, -50%);
+  background: currentColor;
+  -webkit-mask: url(assets/logo.png) center / contain no-repeat;
+          mask: url(assets/logo.png) center / contain no-repeat;
+  clip-path: inset(0 50% 0 50%); opacity: 0;
+  animation: sp-open .35s cubic-bezier(.5, 0, .2, 1) 1.1s forwards;
+}
+@keyframes sp-open { to { clip-path: inset(0 0 0 0); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #splash * { animation-duration: .01s !important; animation-delay: 0s !important; }
+}
+
+/* Üst çubuktaki küçük logo */
+.logo-glyph {
+  width: 24px; height: 24px; display: block; background: currentColor;
+  -webkit-mask: url(assets/logo.png) center / contain no-repeat;
+          mask: url(assets/logo.png) center / contain no-repeat;
+}

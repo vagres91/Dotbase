@@ -56,7 +56,7 @@
   // ---- Photos ----
   const photos = Array.from({ length: 64 }, (_, i) => {
     const vid = i % 9 === 4;
-    return { path: `${ROOT}\\Photos\\IMG_${2400 + i}.${vid ? 'mp4' : 'jpg'}`, name: `IMG_${2400 + i}`, ext: vid ? '.mp4' : '.jpg', type: vid ? 'video' : 'image', size: 3.4e6, mtime: now - (i < 22 ? i * DAY * .6 : i < 46 ? 32 * DAY + i * DAY * .4 : 64 * DAY + i * DAY * .3), sub: '', folder: '', parts: [], thumb: landscape(i) };
+    return { path: `${ROOT}\\Photos\\IMG_${2400 + i}.${vid ? 'mp4' : 'jpg'}`, name: `IMG_${2400 + i}`, ext: vid ? '.mp4' : '.jpg', type: vid ? 'video' : 'image', size: 3.4e6, mtime: now - (i < 22 ? i * DAY * .6 : i < 46 ? 32 * DAY + i * DAY * .4 : 64 * DAY + i * DAY * .3), sub: '', folder: '', parts: [], thumb: landscape(i), ...(vid ? {} : { taken: new Date(now - (i * 47 + 200) * DAY / 3).toISOString().slice(0, 19), ...(i % 3 === 0 ? { lat: 41.0 + (i % 7) * 0.4 - 1.2, lon: 29.0 + (i % 5) * 1.3 - 2 } : {}) }) };
   });
 
   // ---- Edu ----
@@ -113,17 +113,81 @@
   window.dotbase = {
     getState: async () => ({ settings, playlists, progress, recent, yt: [] }),
     scan: async (c) => lib[c], scanAll: async () => lib,
+    backupExport: async () => null, backupImport: async () => null,
+    // Preview only: ?app=music opens one app, ?os=linux tries the Linux voice flow
+    // Computer link (iPhone) — preview data.
+    ...(() => {
+      let pc = { connected: false };
+      const vids = [['Dune Road', 'tv', 'Movies', 2.3e9], ['Silent Harbor', 'tv', 'Movies', 2.2e9], ['S01E01 Pilot', 'tv', 'Dark', 6e8], ['S01E02 Lies', 'tv', 'Dark', 6.1e8], ['01 Linear Equations', 'edu', 'SAT Math', 3e8]]
+        .map(([name, cat, group, size], i) => ({ id: 'v' + i, name, cat, group, size, ok: true, ext: '.mp4', file: name + '.mp4' }));
+      const photos = ['IMG_2401', 'IMG_2402', 'IMG_2403'].map((n, i) => ({ id: 'p' + i, name: n, type: 'image', ext: '.jpg', size: 3e6, file: n + '.jpg' }));
+      return {
+        pcStatus: async () => pc,
+        pcConnect: async (host, account, pw) => { await new Promise(r => setTimeout(r, 600)); if (pw !== '1234') throw 'Wrong account name or password'; pc = { connected: true, host: host.includes(':') ? host : host + ':8765', name: 'Tengri', account }; return pc; },
+        pcDisconnect: async () => { pc = { connected: false }; },
+        pcLibrary: async () => ({ videos: vids, photos }),
+        pcIptvImport: async () => 1,
+        pcDownload: async (id) => { await new Promise(r => setTimeout(r, 1200)); return '/x/' + id; },
+        pcUrl: (id) => 'data:,',
+        onPcProgress: () => {},
+      };
+    })(),
+    appInfo: async () => { const q = new URLSearchParams(location.search), a = (q.get('app') || '').replace('media', 'photos'); return { os: q.get('os') || 'browser', mode: ['music', 'tv', 'edu', 'photos', 'star', 'link', 'iptv'].includes(a) ? a : 'all', systemShortcuts: false }; },
+    confirm: async () => true,
+    createShortcuts: async () => '~/.local/share/applications',
     saveSettings: async (s) => Object.assign(settings, s), chooseRoot: async () => null,
     openFolder: async () => {}, showInFolder: async () => {}, openExternal: async () => {},
     setProgress: async () => {}, addRecent: async () => {}, savePlaylists: async (p) => p, saveYT: async (l) => l,
     thumbGet: async () => null, thumbSave: async () => null,
     fetchJSON: async (u) => u.includes('open-meteo') ? weather() : u.includes('7timer') ? astro() : u.includes('spaceflight') ? news : u.includes('lightpollution') ? 1.62 : {},
     openPlanetarium: async () => {},
-    voiceTranscribe: async () => ({ text: 'merhaba dünya' }), voiceWarmup: async () => ({ ok: true }), onVoiceProgress: () => {},
+    voiceTranscribe: async () => ({ text: 'merhaba dünya' }), voiceWarmup: async () => (window.__engine === false ? { error: 'not-installed' } : { ok: true }), onVoiceProgress: (cb) => { window.__voiceProgress = cb; },
+    voiceInstall: async () => { window.__engine = true; return { ok: true }; }, micStart: async () => ({ ok: true, tool: 'parec' }), micStop: async () => {}, onMicData: (cb) => { window.__mic = cb; }, onMicEnded: () => {},
     fileUrl: (p) => { const all = [...music, ...tv, ...photos, ...edu]; const it = all.find(x => x.path === p); return it && it.thumb ? it.thumb : 'about:blank'; },
     saveProfile: async (p) => ({ name: p.name, email: p.email, avatar: p.avatar || '', hasPassword: !!p.password }), saveImage: async (n, d) => d,
     videoPrepare: async () => ({ ok: false, error: 'no-ffmpeg' }), thumbFF: async () => null, imagePrepare: async () => null,
-    onTranscodeProgress: () => {}, onMediaKey: () => {},
-    onLibraryChanged: (cb) => { window.__fireChange = cb; }
+    onTranscodeProgress: () => {}, onMediaKey: (cb) => { window.__mediaKey = cb; }, onRemotePlay: () => {}, onPhoneState: () => {}, phoneCmd: async () => {},
+    nowPlaying: async (t) => { window.__np = t; }, nowPlayingConfig: async () => ({ discord: 'waiting' }), nowPlayingStatus: async () => ({ discord: 'waiting' }),
+    subtitlesList: async () => ({ files: [{ path: 'demo.srt', lang: 'tr', label: 'tr', format: 'srt' }], embedded: [{ stream: 0, lang: 'eng', title: 'English' }] }), subtitleExtract: async () => null,
+    mediaDuplicates: async () => [[photos[1].path, photos[30].path], [photos[2].path, photos[40].path, photos[50].path]], trashFiles: async (p) => p.length,
+    lanInfo: async () => ({ enabled: true, running: true, port: 8765, pin: '482913', url: 'http://192.168.1.34:8765', qr: '', account: '', accountReady: false, tailscale: new URLSearchParams(location.search).get('ts') || null }),
+    lanSet: async (on) => ({ enabled: on, running: on, port: 8765, pin: '482913', url: 'http://192.168.1.34:8765', appQr: '', qr: on ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/></svg>' : '' }),
+    miniOpen: async () => {}, miniClose: async () => {}, showMain: async () => {}, emit: async () => {}, onEvent: () => {},
+    onLibraryChanged: (cb) => { window.__fireChange = cb; },
+    iptv: (() => {
+      const M3U = '#EXTM3U\n' + ['TRT 1|Ulusal', 'TRT Haber|Haber', 'TRT Spor|Spor', 'NTV|Haber', 'Show TV|Ulusal', 'TV8|Ulusal', 'Bloomberg HT|Ekonomi', 'TRT Belgesel|Belgesel', 'DMAX|Belgesel', 'A Spor|Spor', 'Kanal D|Ulusal', 'Star TV|Ulusal']
+        .map((x, i) => { const [n, g] = x.split('|'); return `#EXTINF:-1 tvg-id="c${i}" tvg-logo="" group-title="${g}",${n}\nhttps://example.com/live/${i}.m3u8`; }).join('\n');
+      const st = { playlists: [{ id: 'p1', name: 'Turkey (iptv-org)', url: 'https://iptv-org.github.io/iptv/countries/tr.m3u', added_at: Date.now() / 1000 - 86400, updated_at: Date.now() / 1000 - 3600 }], favorites: [], recent: [] };
+      return {
+        state: async () => structuredClone(st), save: async (f, r, n) => { st.favorites = f; st.recent = r; st.names = n; }, listText: async () => M3U,
+        add: async (name, url) => { const p = { id: 'p' + Date.now(), name, url, added_at: Date.now() / 1000, updated_at: Date.now() / 1000 }; st.playlists.push(p); return p; },
+        importFile: async (name) => ({ id: 'f' + Date.now(), name, url: '', added_at: Date.now() / 1000, updated_at: Date.now() / 1000 }),
+        refresh: async (id) => st.playlists.find((p) => p.id === id), rename: async () => {}, remove: async () => {}, removeStream: async () => {}, external: async () => 'mpv'
+      };
+    })(),
+    link: (() => {
+      const t = Date.now() / 1000;
+      const lib = { categories: [{ id: 'general', name: 'General', color: '#2f93d6' }, { id: 'later', name: 'Read later', color: '#ff5b37' }, { id: 'game', name: 'Game design', color: '#7e3ff2' }],
+        pages: [
+          { id: 'a1', title: 'Fearless Concurrency — The Rust Programming Language', url: 'https://doc.rust-lang.org/book/ch16-00-concurrency.html', category: 'general', favorite: true, note: 'Mutex and Arc part', saved_at: t - 300, opened_at: t - 100, size: 842000 },
+          { id: 'a2', title: 'Level design notes', url: 'https://www.gamedeveloper.com/design/level-design', category: 'game', favorite: false, note: '', saved_at: t - 86400 * 2, opened_at: 0, size: 2400000 },
+          { id: 'a3', title: 'Example Domain', url: 'https://example.com/', category: null, favorite: false, note: '', saved_at: t - 86400 * 20, opened_at: 0, size: 3100 }] };
+      const vault = { exists: false, unlocked: false, pages: [] };
+      const find = (id) => lib.pages.find((p) => p.id === id) || vault.pages.find((p) => p.id === id);
+      return {
+        library: async () => structuredClone(lib), vaultStatus: async () => ({ exists: vault.exists, unlocked: vault.unlocked }), vaultPages: async () => structuredClone(vault.pages),
+        vaultSetup: async (pw) => { vault.exists = vault.unlocked = true; vault.pw = pw; return []; },
+        vaultUnlock: async (pw) => { if (pw !== vault.pw) throw 'Wrong password'; vault.unlocked = true; return structuredClone(vault.pages); },
+        vaultLock: async () => { vault.unlocked = false; }, vaultChangePassword: async () => {},
+        vaultMoveIn: async (id) => { const p = lib.pages.find((x) => x.id === id); lib.pages = lib.pages.filter((x) => x !== p); p.category = 'secret'; vault.pages.unshift(p); return { ...p }; },
+        vaultMoveOut: async (id) => { const p = vault.pages.find((x) => x.id === id); vault.pages = vault.pages.filter((x) => x !== p); p.category = null; lib.pages.unshift(p); return { ...p }; },
+        update: async (id, patch) => { const p = find(id); if (patch.favorite != null) p.favorite = patch.favorite; if (patch.title) p.title = patch.title; if (patch.note != null) p.note = patch.note; if (patch.category != null && p.category !== 'secret') p.category = patch.category || null; return { ...p }; },
+        save: async (url, category) => { await new Promise((r) => setTimeout(r, 1500)); const p = { id: 'n' + Date.now(), title: url.replace(/^https?:\/\//, ''), url: /^https?:/.test(url) ? url : 'https://' + url, category, favorite: false, note: '', saved_at: Date.now() / 1000, opened_at: 0, size: 120000 }; (category === 'secret' ? vault.pages : lib.pages).unshift(p); return { ...p }; },
+        delete: async (id) => { lib.pages = lib.pages.filter((x) => x.id !== id); vault.pages = vault.pages.filter((x) => x.id !== id); },
+        saveCategory: async (id, name, color) => { const c = id ? Object.assign(lib.categories.find((x) => x.id === id), { name, color }) : { id: 'c' + Date.now(), name, color }; if (!id) lib.categories.push(c); return c; },
+        deleteCategory: async (id) => { lib.categories = lib.categories.filter((x) => x.id !== id); },
+        refresh: async (id) => find(id), importFile: async () => { throw 'Not in preview'; }, openFolder: async () => {}, openPrivate: async () => 'system', openBrowser: async () => {}
+      };
+    })()
   };
 })();

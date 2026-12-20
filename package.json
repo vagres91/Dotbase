@@ -1,18 +1,25 @@
 {
   "name": "dotbase",
-  "version": "2.2.0",
+  "version": "3.8.0",
   "private": true,
   "description": "DotBase desktop media hub",
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
-    "tauri": "tauri",
     "dev": "npm run vendor && tauri dev",
-    "build": "npm run vendor && tauri build"
+    "build": "npm run vendor && tauri build",
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.0.0"
   },
   "dependencies": {
-    "astronomy-engine": "^2.1.19"
+    "astronomy-engine": "^2.1.19",
+    "hls.js": "^1.7.4",
+    "leaflet": "^1.9.4",
+    "mammoth": "^1.13.1",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174",
+    "satellite.js": "^5.0.0",
+    "xlsx": "^0.18.5"
   }
 }

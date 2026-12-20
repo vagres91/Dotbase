@@ -1,0 +1,98 @@
+name: DotBase iOS IPA
+
+# DotBase (TV, Edu, Media, Star, Link, IPTV) for iPhone, without Music.
+# DB Music has its own workflow (ios.yml).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "package.json"
+      - ".github/workflows/ios-dotbase.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Rust for iPhone
+        run: rustup target add aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install
+        run: |
+          npm ci
+          npm run vendor
+
+      - name: Create the Xcode project
+        run: |
+          npx tauri ios init --ci
+          npx tauri icon src-tauri/icons/icon.png
+
+      - name: Info.plist
+        run: |
+          PLIST=$(ls src-tauri/gen/apple/*_iOS/Info.plist | head -1)
+          echo "Info.plist: $PLIST"
+          /usr/libexec/PlistBuddy -x -c "Merge src-tauri/Info.ios.plist" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName DotBase" "$PLIST" || true
+          plutil -p "$PLIST"
+
+      # Tauri's "Build Rust Code" Xcode phase only works under `tauri ios build`,
+      # which needs signing. Build the Rust library here and hand it to Xcode instead.
+      - name: Build Rust library
+        working-directory: src-tauri
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        run: |
+          cargo build --release --lib --target aarch64-apple-ios --features tauri/custom-protocol
+          mkdir -p gen/apple/Externals/arm64/release
+          cp target/aarch64-apple-ios/release/libdotbase_lib.a gen/apple/Externals/arm64/release/libapp.a
+          ls -la gen/apple/Externals/arm64/release/
+
+      - name: Skip Xcode's own Rust step
+        working-directory: src-tauri/gen/apple
+        run: |
+          PBX=$(ls -d *.xcodeproj | head -1)/project.pbxproj
+          perl -pi -e 's/shellScript = "[^\n]*xcode-script[^\n]*";/shellScript = "echo Rust library was built by the workflow";/' "$PBX"
+          grep -n "shellScript" "$PBX"
+
+      - name: Build (unsigned)
+        working-directory: src-tauri/gen/apple
+        run: |
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+          echo "Project $PROJ, scheme $SCHEME"
+          xcodebuild \
+            -project "$PROJ" \
+            -scheme "$SCHEME" \
+            -configuration release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/DotBase.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive
+
+      - name: Package IPA
+        working-directory: src-tauri/gen/apple
+        run: |
+          APP=$(find build/DotBase.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry DotBase-iOS-unsigned.ipa Payload
+          ls -la DotBase-iOS-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DotBase-iOS-IPA
+          path: src-tauri/gen/apple/DotBase-iOS-unsigned.ipa

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>DotBase Link</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="link-browser.css">
+</head>
+<body>
+  <div class="tb">
+    <button class="ib" id="back" title="Back (Alt+←)"></button>
+    <button class="ib" id="fwd" title="Forward (Alt+→)"></button>
+    <button class="ib" id="reload" title="Reload (F5)"></button>
+    <form class="addr" id="addr" autocomplete="off">
+      <span class="priv" title="Private: cookies, history and cache are gone when this window closes"><span id="privIc"></span><b>Private</b></span>
+      <input id="url" spellcheck="false" placeholder="Type an address or search…">
+      <div class="load" id="load"></div>
+    </form>
+    <select id="cat" title="Category"></select>
+    <button class="save" id="save" title="Save this page to DotBase Link (Ctrl+S)"><span id="saveIc"></span><span id="saveTx">Save</span></button>
+    <button class="ib" id="ext" title="Open in your browser's private window"></button>
+  </div>
+  <script src="icons.js"></script>
+  <script src="link-browser.js"></script>
+</body>
+</html>

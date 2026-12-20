@@ -4,6 +4,8 @@
 use crate::library;
 use crate::util::{err, Res};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+
+pub type Handle = RecommendedWatcher;
 use serde_json::json;
 use std::{path::PathBuf, sync::mpsc, thread, time::Duration};
 use tauri::{AppHandle, Emitter};

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DotBase mini player</title>
+<link rel="stylesheet" href="mini.css">
+</head>
+<body>
+  <div class="mini" id="mini" data-tauri-drag-region>
+    <div class="glow" id="glow"></div>
+    <div class="cv" id="cv" data-tauri-drag-region></div>
+    <div class="meta" data-tauri-drag-region><b id="title" data-tauri-drag-region>Nothing playing</b><span id="artist" data-tauri-drag-region>Play something in DotBase</span>
+      <div class="bar" id="bar"><i id="fill"></i></div></div>
+    <div class="ctl">
+      <button id="prev" title="Previous"><svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg></button>
+      <button id="pp" class="pp" title="Play / Pause"></button>
+      <button id="next" title="Next"><svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg></button>
+    </div>
+    <div class="side">
+      <button id="close" title="Close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button id="show" title="Open DotBase"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></button>
+    </div>
+  </div>
+  <script src="mini.js"></script>
+</body>
+</html>

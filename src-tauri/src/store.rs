@@ -79,14 +79,49 @@ impl Store {
         Ok(v)
     }
 
+    /// The computer's account (profile name and password hash), read fresh from disk so a
+    /// change made in another window counts at once. Used to let in only the same account.
+    pub fn account(&self) -> Res<(String, String)> {
+        let mut data = self.data.lock().map_err(err)?;
+        self.refresh(&mut data);
+        let p = &data["profile"];
+        Ok((
+            p["name"].as_str().unwrap_or("").trim().to_string(),
+            p["passwordHash"].as_str().unwrap_or("").to_string(),
+        ))
+    }
+
     pub fn root(&self) -> Res<PathBuf> {
         let data = self.data.lock().map_err(err)?;
         Ok(PathBuf::from(data["settings"]["rootPath"].as_str().unwrap_or_default()))
     }
 
+    /// DotBase Music, DotBase TV and the others are separate windows (processes) that share this
+    /// file. Before changing anything, pick up what another window saved in the meantime, so
+    /// that saving never overwrites it with an old copy.
+    fn refresh(&self, data: &mut Value) {
+        let Ok(text) = fs::read_to_string(&self.file) else { return };
+        let Ok(Value::Object(disk)) = serde_json::from_str::<Value>(&text) else { return };
+        for (key, value) in disk {
+            if value.is_null() {
+                continue;
+            }
+            if key == "settings" {
+                let mut value = value;
+                if let Some(o) = value.as_object_mut() {
+                    o.remove("rootPath"); // each window keeps the library folder it started with
+                }
+                merge(&mut data["settings"], value);
+            } else {
+                data[key.as_str()] = value;
+            }
+        }
+    }
+
     /// Changes the state and saves it while holding the lock.
     pub fn update<T>(&self, change: impl FnOnce(&mut Value) -> T) -> Res<T> {
         let mut data = self.data.lock().map_err(err)?;
+        self.refresh(&mut data);
         let out = change(&mut data);
         let text = serde_json::to_vec(&*data).map_err(err)?;
         write_atomic(&self.file, &text)?;

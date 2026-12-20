@@ -15,15 +15,20 @@ const url = (p) => api.fileUrl(p);
 
 // ---------- Kategori tanımları ----------
 const CATS = {
-  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user']] },
+  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart']] },
   tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor']] },
-  photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos']] },
-  star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['others', 'Others', 'telescope']] },
-  edu: { label: 'Edu', suffix: 'EDU', icon: 'edu', color: '#2f93d6', tabs: [] }
+  photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
+  star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
+  edu: { label: 'Edu', suffix: 'EDU', icon: 'edu', color: '#2f93d6', tabs: [] },
+  link: { label: 'Link', suffix: 'link', icon: 'link', color: '#5b1fb8', tabs: [] },
+  iptv: { label: 'IPTV', suffix: 'iptv', icon: 'antenna', color: '#d81e2c', tabs: [] },
+  store: { label: 'Store', suffix: 'store', icon: 'bag', color: '#e2449a', tabs: [] },
+  pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] }
 };
-const ORDER = ['edu', 'music', 'tv', 'photos', 'star'];
+// iPhone: the Music tile opens the separate DB Music app (openDbMusic in phone.js).
+const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'iptv', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
 // Her uygulamanın kendi Home sekmesi (DotBase ana menüsü sadece sol üstteki logodan açılır)
-const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main' };
+const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' };
 const COURSE_ICONS = ['calc', 'globe', 'code', 'book', 'lightbulb', 'sparkles'];
 function courseIcon(name, i) { const n = name.toLowerCase(); if (/math|calc|matem/.test(n)) return 'calc'; if (/ielts|toefl|english|ingiliz|lang|dil/.test(n)) return 'globe'; if (/program|code|kod|js|python|web/.test(n)) return 'code'; return COURSE_ICONS[i % COURSE_ICONS.length]; }
 const COURSE_COLORS = ['#2f93d6', '#19c0e6', '#ff5b37', '#8b4af0', '#5d67ee', '#ff8a4c'];
@@ -39,8 +44,11 @@ function courseStyle(name, i = 0) {
 }
 
 const S = {
+  mode: 'all',             // 'all' = tüm DotBase; 'music' | 'tv' | 'edu' | 'photos' | 'star' = ayrı uygulama (--app)
+  os: '',
+  systemShortcuts: false,
   view: 'home',
-  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main' },
+  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' },
   detail: null,            // { kind: 'album'|'artist'|'playlist'|'series', key }
   lib: { music: [], tv: [], photos: [], edu: [] },
   settings: {}, playlists: [], progress: {}, recent: [], yt: [],
@@ -53,9 +61,15 @@ const S = {
 
 // ---------- Başlangıç ----------
 async function init() {
+  const info = (api.appInfo ? await api.appInfo().catch(() => null) : null) || {};
+  S.mode = ['music', 'tv', 'edu', 'photos', 'star', 'link', 'iptv', 'store', 'pdev'].includes(info.mode) ? info.mode : 'all';
+  window.__dotbaseVersion = info.version || '';
+  S.os = info.os || ''; S.systemShortcuts = !!info.systemShortcuts;
+  if (S.mode !== 'all') { S.view = S.mode; document.body.dataset.mode = S.mode; }
   const st = await api.getState();
   Object.assign(S, { settings: st.settings, playlists: st.playlists || [], progress: st.progress || {}, recent: st.recent || [], yt: st.yt || [], profile: st.profile || {} });
   try { S.zoom = +localStorage.getItem('db.zoom') || 150; } catch {}
+  if (IOS) { try { if (!localStorage.getItem('db.themeChosen')) S.settings.theme = 'system'; } catch {} }
   $('#searchIcon').innerHTML = icon('search');
   $('#searchClear').innerHTML = icon('x');
   $('#btnMic').innerHTML = icon('mic');
@@ -67,11 +81,44 @@ async function init() {
   initPlayer();
   api.onTranscodeProgress((d) => { const f = convListeners.get(d.path); if (f) f(d); });
   api.onMediaKey(mediaKey);
+  if (api.onRemotePlay) api.onRemotePlay(remotePlay);
+  if (api.onPhoneState) api.onPhoneState(onPhoneState);
+  initNowPlaying();
+  LinkView.setContext(linkCtx());
+  IptvView.setContext(linkCtx());
+  StoreView.setContext(storeCtx());
+  PdevView.setContext(storeCtx());
   render();
-  S.lib = await api.scanAll();
+  if (S.mode === 'all') S.lib = await api.scanAll();
+  else if (!['star', 'link', 'iptv', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
+  if (IOS) S.lib.music = [];
   normalizeMusic();
   render();
+  if (IOS) phoneRescanOnReturn();
+  // DOTBASE_STORE_TEST: the Store presses its own buttons (release self-test).
+  if (info.storeTest) setTimeout(() => { go('store'); StoreView.autotest(info.storeTest); }, 400);
+  // iPhone: the camera opened dotbase://pair?code=… from a TV's QR code.
+  if (api.onEvent) api.onEvent('tv-pair', (d) => toast('tv', d && d.ok ? 'TV code ' + d.code + ' accepted' : 'TV not connected', d && d.ok ? 'The TV connects to this phone in a few seconds.' : (d && d.error) || ''));
+  // DotBase TV starred a song or counted a play (the file is already saved; keep this window in step).
+  if (api.onEvent) api.onEvent('remote-settings', (d) => {
+    if (!d) return;
+    if (Array.isArray(d.favorites)) S.settings.favorites = d.favorites;
+    if (d.playStats) Object.assign(S.settings.playStats || (S.settings.playStats = {}), d.playStats);
+    if (d.flash) S.settings.flash = d.flash;
+    if (d.flashNewSeen) S.settings.flashNewSeen = d.flashNewSeen;
+    if (S.view === 'music' && !S.detail) { const st = $('#main').scrollTop; render(); $('#main').scrollTop = st; }
+    else renderSidebar();
+  });
+  // DotBase TV paused a video: resume it from there here too (shows on the next render).
+  if (api.onEvent) api.onEvent('remote-progress', (d) => {
+    if (!d || !d.path) return;
+    S.progress[d.path] = { t: d.t, d: d.d, at: d.at };
+  });
+  // DotBase TV asked for a TV app from the Store (only the TV set in Store → Samsung TV can).
+  if (api.onEvent) api.onEvent('tv-store-request', (d) => { if (d && d.id) StoreView.tvRequest(d.id, d.action); });
   api.onLibraryChanged(async ({ category, added }) => {
+    if (S.mode !== 'all' && category !== S.mode) return;
+    if (IOS && category === 'music') return;
     S.lib[category] = await api.scan(category);
     if (category === 'music') normalizeMusic();
     if (added && added.length) toast(category, added.length === 1 ? 'New file added' : `${added.length} new files`, added.slice(0, 2).join(', ') + (added.length > 2 ? '…' : ''));
@@ -92,12 +139,18 @@ function applyTheme(t) {
 async function toggleTheme() {
   const next = resolveTheme(S.settings.theme) === 'light' ? 'dark' : 'light';
   S.settings = { ...S.settings, theme: next };
+  try { localStorage.setItem('db.themeChosen', '1'); } catch {}
   applyTheme(next);
   api.saveSettings({ theme: next });
 }
 if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', () => { if (S.settings.theme === 'system') applyTheme('system'); });
 
 function go(view, tab) {
+  if (IOS && view === 'music') { openDbMusic(); return; }
+  if (S.mode !== 'all') {                       // ayrı uygulamada başka bölüme geçilmez; "ana sayfa" = kendi ana sayfası
+    if (view === 'home') { view = S.mode; tab = tab || HOME_TAB[S.mode]; }
+    else if (view !== S.mode) return;
+  }
   S.view = view; S.detail = null; S.sort = null;
   if (tab) S.tab[view] = tab;
   S.query = ''; $('#search').value = ''; $('#searchClear').hidden = true; $('#searchKbd').hidden = false;
@@ -108,6 +161,7 @@ function go(view, tab) {
 // ---------- Ana render ----------
 function render(light) {
   document.body.dataset.cat = S.view;
+  if (MAP.map && !(S.view === 'photos' && S.tab.photos === 'places')) { try { MAP.map.remove(); } catch (_) { } MAP.map = null; }
   if (!light) renderLogo();
   const body = $('#body');
   const main = $('#main');
@@ -125,35 +179,64 @@ function render(light) {
     else if (S.view === 'tv') main.innerHTML = renderTV();
     else if (S.view === 'photos') main.innerHTML = renderPhotos();
     else if (S.view === 'edu') main.innerHTML = renderEdu();
+    else if (S.view === 'star' && S.tab.star === 'iss') main.innerHTML = renderISS();
     else if (S.view === 'star') { main.innerHTML = '<div id="starRoot"></div>'; StarView.render(S.tab.star, $('#starRoot'), starCtx()); }
+    else if (S.view === 'link') { main.innerHTML = '<div id="linkRoot"></div>'; LinkView.render(S.tab.link, $('#linkRoot'), linkCtx()); }
+    else if (S.view === 'iptv') { main.innerHTML = '<div id="iptvRoot"></div>'; IptvView.render(S.tab.iptv, $('#iptvRoot'), linkCtx()); }
+    else if (S.view === 'store') { main.innerHTML = '<div id="storeRoot"></div>'; StoreView.render(S.tab.store, $('#storeRoot'), storeCtx()); }
+    else if (S.view === 'pdev') { main.innerHTML = '<div id="pdevRoot"></div>'; PdevView.render(S.tab.pdev, $('#pdevRoot'), storeCtx('pdev')); }
   }
+  main.classList.toggle('tinted', !!main.querySelector('.tint'));
   bindMain();
   hydrateThumbs();
+  hydrateTint();
   updatePlayingRows();
+}
+// Albüm / playlist / sanatçı sayfasının arka plan ışığı: kapak renklerinden (oynatıcıdaki gibi); tema CSS'te uyarlanır.
+function hydrateTint() {
+  const el = $('#tint'); if (!el || el.dataset.static) return;
+  const t = S._tint; if (!t) return;
+  const apply = (cols) => cols.slice(0, 4).forEach((c, i) => el.style.setProperty('--c' + (i + 1), c));
+  if (palCache.has(t.path)) apply(palCache.get(t.path));
+  else paletteFor(t).then(cols => { if ($('#tint') === el) apply(cols); });
 }
 
 function renderLogo() {
   const c = CATS[S.view];
   $('#logo').innerHTML = `
-    <div class="mark">${icon(c ? c.icon : 'sparkles')}</div>
+    <div class="mark">${c ? icon(c.icon) : '<span class="logo-glyph"></span>'}</div>
     <div class="word">DOT<b>BASE</b></div>
     ${c ? `<div class="suffix">${c.suffix}</div>` : ''}`;
 }
 
+// Yan menü ve içerikteki sekme düğmeleri. Yan menü tek başına yeniden çizildiğinde de çağrılır.
+function bindTabButtons() {
+  $$('[data-tab]').forEach(b => b.onclick = (e) => { e.stopPropagation(); S.tab[S.view] = b.dataset.tab; S.detail = null; S.sort = null; S.flashDeck = null; render(); $('#main').scrollTop = 0; });
+  $$('[data-open-folder]').forEach(b => b.onclick = () => api.openFolder(b.dataset.openFolder));
+}
 function renderSidebar() {
   const cat = S.view, c = CATS[cat];
   let tabs = c.tabs;
   if (cat === 'edu') tabs = eduTabs();
+  if (cat === 'link') tabs = LinkView.tabs();
+  if (cat === 'iptv') tabs = IptvView.tabs();
+  if (cat === 'store') tabs = StoreView.tabs();
+  if (cat === 'pdev') tabs = PdevView.tabs();
   const counts = sideCounts(cat);
   $('#sidebar').innerHTML = `
     <div class="side-label">${c.label}</div>
     ${tabs.map(([k, l, ic, col]) => `<button class="tab ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
     <div class="side-foot">
-      ${cat !== 'star' ? `
+      ${cat === 'link' ? LinkView.sideFoot() : cat === 'iptv' ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
         <div class="live" title="${esc(S.settings.rootPath)}"><span class="dot"></span><span class="path">Live · ${esc(folderName(cat))}</span></div>
         <button class="ghost-btn" data-open-folder="${cat}">${icon('folder')}Open folder</button>` : `
         <div class="live"><span>${icon('pin')}</span><span class="path">${esc(S.settings.city || '')} · ${(+S.settings.lat).toFixed(2)}, ${(+S.settings.lon).toFixed(2)}</span></div>`}
     </div>`;
+  bindTabButtons();
+  if (cat === 'link') LinkView.bindSidebar($('#sidebar'));
+  if (cat === 'iptv') IptvView.bindSidebar($('#sidebar'));
+  if (cat === 'store') StoreView.bindSidebar($('#sidebar'));
+  if (cat === 'pdev') PdevView.bindSidebar($('#sidebar'));
 }
 function folderName(cat) {
   const sep = S.settings.rootPath && S.settings.rootPath.includes('\\') ? '\\' : '/';
@@ -161,10 +244,14 @@ function folderName(cat) {
 }
 function sideCounts(cat) {
   const L = S.lib[cat] || [];
-  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size };
+  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length };
   if (cat === 'tv') { const m = tvSplit(); return { movies: m.movies.length, series: groupBy(m.series, seriesKey).size, shows: m.shows.length }; }
-  if (cat === 'photos') return { all: L.length, videos: L.filter(x => x.type === 'video').length, photos: L.filter(x => x.type === 'image').length };
-  if (cat === 'edu') { const o = { videos: L.filter(x => x.type === 'video').length, docs: L.filter(x => x.type === 'doc').length, youtube: S.yt.length }; for (const [k, v] of groupBy(L.filter(x => x.sub), x => x.sub)) o['c:' + k] = v.length; return o; }
+  if (cat === 'photos') return { all: L.length, videos: L.filter(x => x.type === 'video').length, photos: L.filter(x => x.type === 'image').length, places: L.filter(x => x.lat != null).length || null, dupes: S._dupes ? S._dupes.length : null };
+  if (cat === 'link') return LinkView.counts();
+  if (cat === 'iptv') return IptvView.counts();
+  if (cat === 'store') return StoreView.counts();
+  if (cat === 'pdev') return PdevView.counts();
+  if (cat === 'edu') { const o = { videos: L.filter(x => x.type === 'video').length, docs: L.filter(x => x.type === 'doc').length, youtube: S.yt.length, flash: flashDue().length || null }; for (const [k, v] of groupBy(L.filter(x => x.sub), x => x.sub)) o['c:' + k] = v.length; return o; }
   return {};
 }
 const groupBy = (arr, fn) => { const m = new Map(); for (const x of arr) { const k = fn(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
@@ -207,14 +294,15 @@ function emptyState(cat, title, hint) {
 // ================= HOME =================
 function renderHome() {
   const counts = {
-    music: `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos`, photos: `${S.lib.photos.length} items`,
-    edu: `${S.lib.edu.length} lessons${S.yt.length ? ' · ' + S.yt.length + ' lists' : ''}`, star: 'Tonight\'s sky'
+    music: IOS ? 'Open DB Music' : `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos`, photos: `${S.lib.photos.length} items`,
+    edu: `${S.lib.edu.length} lessons${S.yt.length ? ' · ' + S.yt.length + ' lists' : ''}`, star: 'Tonight\'s sky',
+    link: LinkView.homeCount(), iptv: IptvView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount()
   };
   const h = new Date().getHours();
   const greet = h < 6 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const recent = S.recent.slice(0, 6);
+  const recent = S.recent.filter(r => CATS[r.cat] && !(IOS && r.cat === 'music')).slice(0, 6);
   return `<div class="home">
-    <div class="home-greet"><h1>${greet}<span>.</span></h1><p>Your music, films, lessons, memories and the night sky — all in one base.</p></div>
+    <div class="home-greet"><h1>${greet}<span>.</span></h1><p>${IOS ? 'Your music, films, lessons, memories, the night sky, saved pages and live TV — all in one base.' : 'Your music, films, lessons, memories, the night sky, saved pages and live TV — all in one base.'}</p></div>
     <div class="tiles">
       ${ORDER.map(k => `<button class="tile" style="--c:${CATS[k].color}" data-go="${k}">
         <div class="ic">${icon(CATS[k].icon)}</div><div class="nm">${CATS[k].label}</div><div class="ct">${counts[k]}</div></button>`).join('')}
@@ -228,7 +316,7 @@ function renderHome() {
 
 function renderGlobalSearch() {
   const groups = [
-    ['music', filterQ(S.lib.music, ['name', 'title', 'artist', 'album'])],
+    ...(IOS ? [] : [['music', filterQ(S.lib.music, ['name', 'title', 'artist', 'album'])]]),
     ['tv', filterQ(S.lib.tv)], ['edu', filterQ(S.lib.edu, ['name', 'sub'])], ['photos', filterQ(S.lib.photos)]
   ].filter(g => g[1].length);
   if (!groups.length) return `<div class="empty"><h3>No results for “${esc(S.query)}”</h3></div>`;
@@ -246,6 +334,8 @@ function renderMusic() {
   if (S.detail) return renderMusicDetail();
   if (!L.length && tab !== 'playlists') return `<div class="page-head"><div><h1>Music</h1></div></div>` + emptyState('music', 'Your music library is empty', 'Drop .mp3 / .m4a / .flac files into your Music folder — they appear here instantly.');
   if (tab === 'home') return musicHome();
+  if (tab === 'favorites') return musicFavorites();
+  if (tab === 'stats') return musicStats();
   if (tab === 'songs') {
     const list = filterQ(L, ['name', 'title', 'artist', 'album']);
     const total = list.reduce((a, t) => a + (t.duration || 0), 0);
@@ -268,7 +358,7 @@ function renderMusic() {
   }
   if (tab === 'playlists') {
     return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Playlists</h1><div class="sub">${S.playlists.length} playlists</div></div></div>
-      <div class="pl-list">
+      ${smartRowHTML()}<div class="pl-list">
         <div class="pl-item new" data-act="new-playlist"><div class="mosaic">${icon('plus')}</div><div><h4>New playlist</h4><p>Create a collection</p></div></div>
         ${S.playlists.map(p => { const tr = p.tracks.map(findTrack).filter(Boolean);
           const covers = tr.slice(0, 4);
@@ -282,6 +372,7 @@ const findTrack = (p) => S.lib.music.find(t => t.path === p);
 
 function renderMusicDetail() {
   const { kind, key } = S.detail;
+  if (kind === 'smart') return renderSmart(key);
   let tracks = [], title = key, sub = '', cover = null, eyebrow = kind;
   if (kind === 'album') { tracks = S.lib.music.filter(t => (t.album || 'Unknown Album') === key).sort((a, b) => (a.track || 0) - (b.track || 0)); sub = `${tracks[0]?.artist || ''} · ${tracks[0]?.year || ''} · ${tracks.length} songs`; }
   if (kind === 'artist') { tracks = S.lib.music.filter(t => (t.artist || 'Unknown Artist') === key); sub = `${tracks.length} songs · ${groupBy(tracks, t => t.album).size} albums`; }
@@ -290,7 +381,8 @@ function renderMusicDetail() {
   const pl = kind === 'playlist' ? S.playlists.find(p => p.id === key) : null;
   if (pl && pl.cover) cover = { cover: url(pl.cover) };
   const merged = kind === 'artist' ? Object.entries(S.settings.artistAliases || {}).filter(([, to]) => to === key).map(([f]) => f) : [];
-  return `<button class="btn" data-act="back" style="margin-bottom:20px">${icon('left')}Back</button>
+  S._tint = { path: 'tint:' + kind + ':' + key, cover: cover && cover.cover, album: title, name: title };
+  return `<div class="tint" id="tint"><i></i><i></i><i></i><i></i></div><button class="btn" data-act="back" style="margin-bottom:20px">${icon('left')}Back</button>
     <div class="hero-music"><div class="art" ${kind === 'artist' ? 'style="border-radius:50%"' : ''}>${art(cover || { name: title })}</div>
       <div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1><div class="muted">${esc(sub)}</div>
       <div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-detail">${icon('play')}Play</button><button class="btn" data-act="shuffle-detail">${icon('shuffle')}Shuffle</button>
@@ -301,6 +393,7 @@ function renderMusicDetail() {
 }
 function detailTracks() {
   const { kind, key } = S.detail;
+  if (kind === 'smart') return smartTracks(key);
   if (kind === 'album') return S.lib.music.filter(t => (t.album || 'Unknown Album') === key).sort((a, b) => (a.track || 0) - (b.track || 0));
   if (kind === 'artist') return S.lib.music.filter(t => (t.artist || 'Unknown Artist') === key);
   const p = S.playlists.find(p => p.id === key); return p ? p.tracks.map(findTrack).filter(Boolean) : [];
@@ -331,10 +424,10 @@ function trackTable(list, inPlaylist = false) {
   list = sortList(list);
   S._lastList = list;
   const th = (key, label, cls = '') => { const on = S.sort && S.sort.key === key; return `<th class="sortable ${cls} ${on ? 'sorted' : ''}" data-sort="${key}">${label}${on ? `<span class="arr">${S.sort.dir === 'asc' ? '▲' : '▼'}</span>` : ''}</th>`; };
-  return `<table class="tracks"><thead><tr><th class="n sortable" data-sort="none" title="Original order">#</th><th class="cv"></th>${th('title', 'Title')}${th('artist', 'Artist')}${th('album', 'Album')}${th('dur', 'Time', 'dur')}<th class="more"></th></tr></thead><tbody>
+  return `<table class="tracks"><thead><tr><th class="n sortable" data-sort="none" title="Original order">#</th><th class="cv"></th>${th('title', 'Title')}${th('artist', 'Artist')}${th('album', 'Album')}<th class="fv"></th>${th('dur', 'Time', 'dur')}<th class="more"></th></tr></thead><tbody>
     ${list.map((t, i) => `<tr class="row" data-track="${i}" data-path="${esc(t.path)}">
       <td class="n">${i + 1}</td><td class="cv"><div class="c">${art(t)}</div></td>
-      <td class="t">${esc(t.title || t.name)}</td><td class="muted">${esc(t.artist || 'Unknown Artist')}</td><td class="muted">${esc(t.album || '—')}</td>
+      <td class="t">${esc(t.title || t.name)}</td><td class="muted">${esc(t.artist || 'Unknown Artist')}</td><td class="muted">${esc(t.album || '—')}</td><td class="fv">${favBtn(t.path)}</td>
       <td class="dur">${fmtTime(t.duration)}</td><td class="more"><button data-menu="${i}" ${inPlaylist ? 'data-inpl="1"' : ''}>${icon('more')}</button></td></tr>`).join('')}
   </tbody></table>`;
 }
@@ -342,7 +435,7 @@ function trackTable(list, inPlaylist = false) {
 // ---------- Player ----------
 // order: çalma sırası (queue indeksleri). Shuffle açıkken her şarkı bir turda tam bir kez çalınır.
 const P = { queue: [], order: [], pos: -1, idx: -1, shuffle: false, repeat: false };
-const audio = () => $('#audio');
+const audio = () => AU[auCur];
 const shuffled = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function buildOrder(startIdx) {
   const n = P.queue.length, all = [...Array(n).keys()];
@@ -356,14 +449,16 @@ function newShuffleCycle(lastIdx) {   // tur bitti: yeniden karıştır, ilk şa
   P.order = o; P.pos = 0;
 }
 function initPlayer() {
-  const a = audio();
-  a.volume = S.settings.volume ?? 0.8;
-  a.addEventListener('timeupdate', updatePlayerBar);
-  a.addEventListener('play', () => { renderPlayer(); syncFull(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; });
-  a.addEventListener('pause', () => { renderPlayer(); syncFull(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; });
+  initSound();
+  for (const a of AU) {
+    const live = () => a === audio();
+    a.addEventListener('timeupdate', () => { if (!live()) return; updatePlayerBar(); extrasTick(a); npReport(); });
+    a.addEventListener('play', () => { if (!live()) return; phoneOnDesktopPlay(); npReport(true); renderPlayer(); syncFull(); resumeCtx(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'playing'; });
+    a.addEventListener('pause', () => { if (!live()) return; npReport(true); if (XF.on) cancelXfade(); renderPlayer(); syncFull(); if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused'; });
+    a.addEventListener('ended', () => { if (!live()) return; if (sleepOnEnded()) return; if (P.repeat) { a.currentTime = 0; a.play(); } else nextTrack(); });
+    a.addEventListener('loadedmetadata', () => { if (live()) updatePlayerBar(); });
+  }
   initMediaSession();
-  a.addEventListener('ended', () => { if (P.repeat) { a.currentTime = 0; a.play(); } else nextTrack(); });
-  a.addEventListener('loadedmetadata', updatePlayerBar);
   initFull();
 }
 function playQueue(list, idx = 0) {
@@ -373,8 +468,13 @@ function playQueue(list, idx = 0) {
 }
 function loadTrack() {
   const t = P.queue[P.idx]; if (!t) return;
-  const a = audio(); a.src = url(t.path); a.play().catch(() => {});
-  setMediaSession(t);
+  cancelXfade(); beforeLoadSound();
+  const a = audio(); FX[auCur] = 1; applyVol(auCur); a.src = url(t.path); a.play().catch(() => {});
+  trackChanged(t);
+}
+// Parça değişince (normal geçiş ya da crossfade) ortak işler
+function trackChanged(t) {
+  setMediaSession(t); statsOnTrack(t); npReport(true);
   api.addRecent({ path: t.path, name: t.title || t.name, cat: 'music' });
   renderPlayer(); updatePlayingRows(); renderFull();
 }
@@ -402,15 +502,14 @@ function playNext(track) {
 function initMediaSession() {
   const ms = navigator.mediaSession; if (!ms) return;
   const set = (n, f) => { try { ms.setActionHandler(n, f); } catch (_) {} };
-  const a = audio();
-  set('play', () => { if (P.queue.length) a.play(); });
-  set('pause', () => a.pause());
-  set('stop', () => a.pause());
+  set('play', () => { if (P.queue.length) audio().play(); });
+  set('pause', () => audio().pause());
+  set('stop', () => audio().pause());
   set('nexttrack', () => nextTrack());
   set('previoustrack', () => prevTrack());
-  set('seekto', (d) => { if (d.seekTime != null) a.currentTime = d.seekTime; });
-  set('seekforward', () => { a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 10); });
-  set('seekbackward', () => { a.currentTime = Math.max(0, a.currentTime - 10); });
+  set('seekto', (d) => { if (d.seekTime != null) { audio().currentTime = d.seekTime; npReport(true); } });
+  set('seekforward', () => { const a = audio(); a.currentTime = Math.min(a.duration || 1e9, a.currentTime + 10); });
+  set('seekbackward', () => { const a = audio(); a.currentTime = Math.max(0, a.currentTime - 10); });
 }
 function setMediaSession(t) {
   const ms = navigator.mediaSession; if (!ms || !window.MediaMetadata) return;
@@ -419,21 +518,35 @@ function setMediaSession(t) {
 }
 // Klavye medya tuşları (Windows globalShortcut'tan gelir; diğer platformlarda MediaSession)
 let lastMK = 0;
+// The iPhone app hands a song over ("Play on computer"). A song it just uploaded may need
+// a moment to show up in the library, so look again a few times.
+async function remotePlay(d, tries = 0) {
+  const paths = (d && d.paths) || [];
+  const list = paths.map(findTrack).filter(Boolean);
+  if (!list.length || !findTrack(paths[0])) {
+    if (tries < 6) { setTimeout(() => remotePlay(d, tries + 1), 1000); return; }
+    toast('music', 'From iPhone', 'That song is not in the library yet');
+    return;
+  }
+  playQueue(list, 0);
+  const pos = +d.position || 0;
+  if (pos > 1) { const a = audio(); a.addEventListener('loadedmetadata', () => { try { a.currentTime = pos; } catch (e) {} }, { once: true }); }
+  toast('music', 'Playing from iPhone', list[0].title || list[0].name);
+}
 function mediaKey(k) {
-  const n = Date.now(); if (n - lastMK < 250) return; lastMK = n;
-  if (!P.queue.length) return;
-  const a = audio();
-  if (k === 'next') nextTrack(); else if (k === 'prev') prevTrack();
-  else if (k === 'toggle') a.paused ? a.play() : a.pause();
-  else if (k === 'stop') a.pause();
+  const n = Date.now(); if (!String(k).startsWith('seek:') && n - lastMK < 250) return; lastMK = n;
+  npCommand(k);
 }
 function renderPlayer() {
   const t = P.queue[P.idx], el = $('#player');
+  // The iPhone is the one playing (DB Music app): the bar shows and controls it.
+  if (phoneActive() && (!t || audio().paused)) { renderPhoneBar(); return; }
+  el.classList.remove('phone');
   if (!t) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   const a = audio();
   el.innerHTML = `
-    <div class="np" data-p="expand" title="Open full player"><div class="c">${art(t)}</div><div class="meta"><b>${esc(t.title || t.name)}</b><span>${esc(t.artist || 'Unknown Artist')}</span></div></div>
+    <div class="np" data-p="expand" title="Open full player"><div class="c">${art(t)}${a.paused ? '' : '<div class="eqbars"><i></i><i></i><i></i><i></i></div>'}</div><div class="meta"><b>${esc(t.title || t.name)}</b><span class="np-artist" data-np-artist="${esc(t.artist || 'Unknown Artist')}" title="Open artist page">${esc(t.artist || 'Unknown Artist')}</span></div>${favBtn(t.path, 'np-fav')}</div>
     <div class="ctl"><div class="btns">
       <button class="${P.shuffle ? 'on' : ''}" data-p="shuffle" title="Shuffle">${icon('shuffle')}</button>
       <button data-p="prev" title="Previous">${icon('prev')}</button>
@@ -441,7 +554,7 @@ function renderPlayer() {
       <button data-p="next" title="Next">${icon('next')}</button>
       <button class="${P.repeat ? 'on' : ''}" data-p="repeat" title="Repeat">${icon('repeat')}</button></div>
       <div class="bar"><span id="pCur">0:00</span><input type="range" id="pSeek" min="0" max="1000" value="0"><span id="pDur">${fmtTime(t.duration)}</span></div></div>
-    <div class="vol"><button class="exp" data-p="expand" title="${FP.open ? 'Close full player' : 'Open full player'}">${icon(FP.open ? 'chevDown' : 'maximize')}</button>${icon('volume')}<input type="range" id="pVol" min="0" max="100" value="${Math.round(a.volume * 100)}" style="--p:${a.volume * 100}%"></div>`;
+    <div class="vol"><button class="exp ${SL.mode ? 'on' : ''}" data-p="sleep" title="Sleep timer">${icon('moon')}</button><button class="exp" data-p="sound" title="Crossfade &amp; equalizer">${icon('sliders')}</button><button class="exp ${phoneSeen() ? 'on' : ''}" data-p="devices" title="Devices — play on this computer or the iPhone">${icon('phone')}</button>${window.__TAURI__ ? `<button class="exp" data-p="mini" title="Mini player">${icon('minimize')}</button>` : ''}<button class="exp" data-p="expand" title="${FP.open ? 'Close full player' : 'Open full player'}">${icon(FP.open ? 'chevDown' : 'maximize')}</button>${icon('volume')}<input type="range" id="pVol" min="0" max="100" value="${Math.round(userVol() * 100)}" style="--p:${userVol() * 100}%"></div>`;
   $$('[data-p]', el).forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     const k = b.dataset.p;
@@ -450,12 +563,18 @@ function renderPlayer() {
     if (k === 'shuffle') { P.shuffle = !P.shuffle; buildOrder(P.idx); renderPlayer(); renderFull(); }
     if (k === 'repeat') { P.repeat = !P.repeat; renderPlayer(); }
     if (k === 'expand') toggleFull();
+    if (k === 'sleep') openSleepModal();
+    if (k === 'sound') openSoundModal();
+    if (k === 'devices') openDevicesModal();
+    if (k === 'mini') openMini();
   });
+  $$('[data-np-artist]', el).forEach(b => b.onclick = (e) => { e.stopPropagation(); openArtist(b.dataset.npArtist); });
   const seek = $('#pSeek', el);
   seek.oninput = () => { if (a.duration) a.currentTime = (seek.value / 1000) * a.duration; };
+  seek.onchange = () => npReport(true);
   const vol = $('#pVol', el);
-  vol.oninput = () => { a.volume = vol.value / 100; vol.style.setProperty('--p', vol.value + '%'); S.settings.volume = a.volume; };
-  vol.onchange = () => api.saveSettings({ volume: a.volume });
+  vol.oninput = () => { setUserVolume(vol.value / 100); vol.style.setProperty('--p', vol.value + '%'); };
+  vol.onchange = () => api.saveSettings({ volume: userVol() });
   updatePlayerBar();
 }
 function updatePlayerBar() {
@@ -467,6 +586,140 @@ function updatePlayerBar() {
   $('#pCur').textContent = fmtTime(a.currentTime);
   if (a.duration) $('#pDur').textContent = fmtTime(a.duration);
 }
+// ---------- iPhone as a second device (DB Music app, like Spotify Connect) ----------
+// The phone reports what it plays about once a second (phone-state). While it is the active
+// device the player bar follows it; its buttons and seek go back to the phone as commands.
+const PH = { s: null, at: 0, lastPlaying: 0, deskPlayed: 0, key: '' };
+function phoneActive() {
+  return !!(PH.s && PH.s.active && Date.now() - PH.at < 6000 && PH.lastPlaying >= PH.deskPlayed);
+}
+function onPhoneState(s) {
+  const was = phoneActive();
+  PH.s = s; PH.at = Date.now();
+  if (s.active && s.playing) PH.lastPlaying = Date.now();
+  const key = [s.title, s.artist, s.playing, s.pcId].join('|');
+  if (phoneActive()) {
+    if (!was || key !== PH.key || !document.querySelector('#player.phone')) renderPlayer(); else updatePhoneBar();
+  } else if (was) renderPlayer();
+  PH.key = key;
+}
+// Music started on the computer: it becomes the active device and the phone follows along.
+function phoneOnDesktopPlay() {
+  PH.deskPlayed = Date.now();
+  if (PH.s && PH.s.active && Date.now() - PH.at < 6000 && api.phoneCmd) api.phoneCmd('follow');
+}
+function phonePos() {
+  const s = PH.s; if (!s) return 0;
+  const p = (+s.position || 0) + (s.playing ? (Date.now() - PH.at) / 1000 : 0);
+  return s.duration ? Math.min(p, s.duration) : p;
+}
+function phoneTrack() {
+  const id = PH.s && PH.s.pcId; if (!id) return null;
+  try {
+    const b = id.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b + '='.repeat((4 - b.length % 4) % 4));
+    return findTrack(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
+  } catch (e) { return null; }
+}
+function renderPhoneBar() {
+  const s = PH.s, el = $('#player'); if (!s) return;
+  const t = phoneTrack();
+  el.classList.remove('hidden'); el.classList.add('phone');
+  el.innerHTML = `
+    <div class="np"><div class="c">${t ? art(t) : `<div style="display:grid;place-items:center;width:100%;height:100%;color:var(--music)">${icon('phone')}</div>`}</div><div class="meta"><b>${esc(s.title || 'iPhone')}</b><span style="color:var(--music);display:flex;align-items:center;gap:5px">${icon('phone')}${esc(s.device || 'iPhone')}${s.artist ? ' · ' + esc(s.artist) : ''}</span></div></div>
+    <div class="ctl"><div class="btns">
+      <button data-ph="prev" title="Previous">${icon('prev')}</button>
+      <button class="pp" data-ph="toggle">${icon(s.playing ? 'pause' : 'play')}</button>
+      <button data-ph="next" title="Next">${icon('next')}</button></div>
+      <div class="bar"><span id="pCur">0:00</span><input type="range" id="pSeek" min="0" max="1000" value="0"><span id="pDur">${fmtTime(s.duration || 0)}</span></div></div>
+    <div class="vol"><button class="exp on" data-ph="devices" title="Devices">${icon('phone')}</button><button class="btn" data-ph="here" title="Continue on this computer from the same second">${icon('monitor')}Play here</button></div>`;
+  el.querySelectorAll('[data-ph]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const k = b.dataset.ph;
+    if (k === 'devices') { openDevicesModal(); return; }
+    if (k === 'here') { api.phoneCmd('handoff'); toast('music', 'iPhone', 'Moving the music to this computer…'); return; }
+    if (k === 'toggle') { PH.s = { ...PH.s, position: phonePos(), playing: !PH.s.playing }; PH.at = Date.now(); if (PH.s.playing) PH.lastPlaying = Date.now(); renderPhoneBar(); }
+    api.phoneCmd(k);
+  });
+  const seek = el.querySelector('#pSeek');
+  seek.onchange = () => {
+    const d = +PH.s.duration || 0; if (!d) return;
+    const t2 = seek.value / 1000 * d;
+    PH.s = { ...PH.s, position: t2 }; PH.at = Date.now();
+    api.phoneCmd('seek:' + t2.toFixed(1));
+  };
+  updatePhoneBar();
+}
+function updatePhoneBar() {
+  const s = PH.s, seek = document.querySelector('#pSeek'); if (!s || !seek) return;
+  const d = +s.duration || 0, p = phonePos(), f = d ? p / d : 0;
+  if (document.activeElement !== seek) seek.value = Math.round(f * 1000);
+  seek.style.setProperty('--p', (f * 100) + '%');
+  document.querySelector('#pCur').textContent = fmtTime(p);
+  document.querySelector('#pDur').textContent = fmtTime(d);
+}
+setInterval(() => {
+  if (!document.querySelector('#player.phone')) return;
+  if (!phoneActive()) renderPlayer(); else updatePhoneBar();
+}, 500);
+
+// ---------- Devices: this computer and the iPhone (DB Music), controlled from here ----------
+function phoneSeen() { return !!(PH.s && Date.now() - PH.at < 6000); }
+function pathId(p) {
+  const bytes = new TextEncoder().encode(p);
+  let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function openDevicesModal() {
+  const bg = exModal('<div data-dev-body></div>', 'devices');
+  const body = $('[data-dev-body]', bg);
+  const paint = () => {
+    const t = P.queue[P.idx], a = audio();
+    const deskPlaying = !!(t && !a.paused);
+    const seen = phoneSeen(), s = PH.s || {};
+    const phonePlaying = seen && s.active && s.playing;
+    const row = (ic, name, sub, on, btns) => `<div class="dev-row${on ? ' on' : ''}"><div class="dev-ic">${icon(ic)}</div><div class="dev-meta"><b>${esc(name)}</b><span>${sub}</span></div><div class="dev-btns">${btns}</div></div>`;
+    const ctl = (who, playing) => `<button class="btn" data-d="${who}:prev" title="Previous">${icon('prev')}</button><button class="btn" data-d="${who}:toggle" title="Play / pause">${icon(playing ? 'pause' : 'play')}</button><button class="btn" data-d="${who}:next" title="Next">${icon('next')}</button>`;
+    const deskSub = t ? `${deskPlaying ? 'Playing' : 'Paused'} · ${esc(t.title || '')}${t.artist ? ' — ' + esc(t.artist) : ''}` : 'Nothing playing';
+    const phoneSub = !seen ? 'Not connected' : (s.active ? `${s.playing ? 'Playing' : 'Paused'} · ${esc(s.title || '')}${s.artist ? ' — ' + esc(s.artist) : ''}` : 'Connected · idle');
+    body.innerHTML = `<h2>Devices</h2><div class="sub">Pick where the music plays. It moves over from the same second.</div>
+      <div class="dev-list">
+        ${row('monitor', 'This computer', deskSub, deskPlaying, t ? ctl('desk', deskPlaying) : '')}
+        ${row('phone', (s.device || 'iPhone'), phoneSub, phonePlaying, seen && s.active ? ctl('phone', s.playing) : '')}
+      </div>
+      <div class="actions">
+        ${seen && t ? `<button class="btn" data-d="toPhone">${icon('phone')}Play on iPhone</button>` : ''}
+        ${seen && s.active && s.title ? `<button class="btn" data-d="toDesk">${icon('monitor')}Play here</button>` : ''}
+        <button class="btn primary" data-d="close">Close</button></div>
+      ${seen ? '' : `<div class="hint" style="margin-top:10px">Open DB Music on the iPhone and sign in with this computer's account. Phone access must be on (Settings → Phone access), same Wi-Fi.</div>`}`;
+    $$('[data-d]', body).forEach(b => b.onclick = () => {
+      const k = b.dataset.d;
+      if (k === 'close') { bg.remove(); return; }
+      if (k === 'toPhone') {
+        const t2 = P.queue[P.idx]; if (!t2) return;
+        const a2 = audio();
+        api.phoneCmd('takeover:' + pathId(t2.path) + ':' + (a2.currentTime || 0).toFixed(1));
+        a2.pause();
+        toast('music', 'iPhone', 'Moving the music to the iPhone…');
+        bg.remove(); return;
+      }
+      if (k === 'toDesk') { api.phoneCmd('handoff'); toast('music', 'iPhone', 'Moving the music to this computer…'); bg.remove(); return; }
+      const [who, cmd] = k.split(':');
+      if (who === 'desk') {
+        const a2 = audio();
+        if (cmd === 'toggle') a2.paused ? a2.play() : a2.pause();
+        if (cmd === 'next') nextTrack(); if (cmd === 'prev') prevTrack();
+      } else {
+        if (cmd === 'toggle' && PH.s) { PH.s = { ...PH.s, position: phonePos(), playing: !PH.s.playing }; PH.at = Date.now(); }
+        api.phoneCmd(cmd);
+      }
+      setTimeout(paint, 150);
+    });
+  };
+  paint();
+  const timer = setInterval(() => { if (!document.body.contains(bg)) { clearInterval(timer); return; } paint(); }, 1000);
+}
+
 function updatePlayingRows() {
   const cur = P.queue[P.idx];
   $$('.tracks tr.row').forEach(r => {
@@ -484,20 +737,40 @@ function initFull() {
   const el = document.createElement('div');
   el.id = 'fullPlayer'; el.className = 'fp paused';
   el.innerHTML = `<div class="fp-bg"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div><div class="fp-shade"></div>
-    <header class="fp-top"><button class="fp-close" data-fp="close" title="Close (Esc)">${icon('chevDown')}</button><span>Now playing</span></header>
+    <header class="fp-top"><button class="fp-close" data-fp="close" title="Close (Esc)">${icon('chevDown')}</button><span>Now playing</span><div class="fp-tools"><button class="fp-panel-btn ${SL.mode ? 'on' : ''}" data-fp="sleep" title="Sleep timer">${icon('moon')}<em data-sleep-lbl></em></button><button class="fp-panel-btn" data-fp="sound" title="Crossfade &amp; equalizer">${icon('sliders')}</button><button class="fp-panel-btn" data-fp="panel" title="Hide / show list">${icon('listMusic')}</button></div></header>
     <div class="fp-main">
       <section class="fp-left"><div class="fp-cover" id="fpCover"></div><div class="fp-meta" id="fpMeta"></div></section>
-      <aside class="fp-right"><nav class="fp-tabs"><button data-fp-tab="queue">Up next</button><button data-fp-tab="about">About</button></nav><div class="fp-list" id="fpList"></div></aside>
+      <aside class="fp-right"><nav class="fp-tabs"><button data-fp-tab="queue">Up next</button><button data-fp-tab="lyrics" id="fpTabLy" class="off">Lyrics</button><button data-fp-tab="about">About</button></nav><div class="fp-list" id="fpList"></div></aside>
     </div>`;
   document.body.appendChild(el);
   FP.el = el;
+  try { FP.hidePanel = localStorage.getItem('fpHidePanel') === '1'; } catch {}
+  el.classList.toggle('nopanel', FP.hidePanel);
   el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-fp],[data-fp-tab],[data-fp-jump],[data-fp-folder]'); if (!b) return;
+    const b = e.target.closest('[data-fp],[data-fp-tab],[data-fp-jump],[data-fp-folder],[data-fp-artist]'); if (!b) return;
     if (b.dataset.fp === 'close') toggleFull(false);
+    if (b.dataset.fp === 'panel') togglePanel();
+    if (b.dataset.fp === 'sleep') openSleepModal();
+    if (b.dataset.fp === 'sound') openSoundModal();
+    if (b.dataset.fpArtist !== undefined) openArtist(b.dataset.fpArtist);
     if (b.dataset.fpTab) { FP.tab = b.dataset.fpTab; renderFull(); }
-    if (b.dataset.fpJump) { P.pos = +b.dataset.fpJump; P.idx = P.order[P.pos]; loadTrack(); }
+    if (b.dataset.fpJump && !e.target.closest('.fp-grip')) { P.pos = +b.dataset.fpJump; P.idx = P.order[P.pos]; loadTrack(); }
     if (b.dataset.fpFolder) api.showInFolder(b.dataset.fpFolder);
   });
+}
+function togglePanel(force) {
+  FP.hidePanel = force === undefined ? !FP.hidePanel : force;
+  FP.el.classList.toggle('nopanel', FP.hidePanel);
+  try { localStorage.setItem('fpHidePanel', FP.hidePanel ? '1' : '0'); } catch {}
+}
+// Sanatçı sayfasını aç (tam ekran oynatıcıyı kapatır, Music > Artists > sanatçı detayı)
+function openArtist(name) {
+  name = name || 'Unknown Artist';
+  if (FP.open) toggleFull(false);
+  go('music', 'artists');
+  S.detail = { kind: 'artist', key: name };
+  render();
+  $('#main').scrollTop = 0;
 }
 function toggleFull(force) {
   const want = force === undefined ? !FP.open : force;
@@ -562,6 +835,7 @@ function applyPalette(cols) {
   $$('.fp-bg i', FP.el).forEach((el, i) => { el.style.backgroundColor = cols[i % cols.length]; });
   FP.el.style.setProperty('--glow', cols[0]);
   document.documentElement.style.setProperty('--np', cols[0]);
+  document.documentElement.style.setProperty('--np2', cols[1] || cols[0]);
 }
 function renderFull() {
   if (!FP.el) return;
@@ -571,14 +845,19 @@ function renderFull() {
   if (FP.lastPath !== t.path) {
     FP.lastPath = t.path;
     $('#fpCover').innerHTML = art(t);
-    $('#fpMeta').innerHTML = `<h2>${esc(t.title || t.name)}</h2><p>${esc(t.artist || 'Unknown Artist')}${t.album ? ' · ' + esc(t.album) : ''}${t.year ? ' · ' + esc(t.year) : ''}</p>`;
+    LY.cur = -1; lyricsLoad(t);
+    $('#fpMeta').innerHTML = `<div class="fp-title-row"><h2>${esc(t.title || t.name)}</h2>${favBtn(t.path, 'fp-fav')}</div><p><span class="fp-artist" data-fp-artist="${esc(t.artist || 'Unknown Artist')}" title="Open artist page">${esc(t.artist || 'Unknown Artist')}</span>${t.album ? ' · ' + esc(t.album) : ''}${t.year ? ' · ' + esc(t.year) : ''}</p>`;
     paletteFor(t).then(cols => { if (P.queue[P.idx] === t) applyPalette(cols); });
   }
+  if (FP.tab === 'lyrics' && LY.state !== 'ok') FP.tab = 'queue';
+  $('#fpTabLy').classList.toggle('off', LY.state !== 'ok');
   $$('.fp-tabs button', FP.el).forEach(b => b.classList.toggle('on', b.dataset.fpTab === FP.tab));
+  updateSleepUI();
   const list = $('#fpList');
+  if (FP.tab === 'lyrics') { list.innerHTML = lyricsHTML(); LY.cur = -1; lyricsTick(audio().currentTime); return; }
   if (FP.tab === 'about') {
     const row = (k, v) => v ? `<div class="fp-about-row"><span>${k}</span><b>${esc(v)}</b></div>` : '';
-    list.innerHTML = row('Title', t.title || t.name) + row('Artist', t.artist || 'Unknown Artist') + row('Album', t.album) + row('Year', t.year) + row('Track', t.track) +
+    list.innerHTML = row('Title', t.title || t.name) + row('Artist', t.artist || 'Unknown Artist').replace('<b>', `<b class="fp-artist" data-fp-artist="${esc(t.artist || 'Unknown Artist')}">`) + row('Album', t.album) + row('Year', t.year) + row('Track', t.track) +
       row('Length', fmtTime(t.duration)) + row('Format', (t.ext || '').slice(1).toUpperCase()) + row('Size', fmtSize(t.size)) + row('File', t.path) +
       `<button class="btn" data-fp-folder="${esc(t.path)}" style="margin-top:14px">${icon('folder')}Show in folder</button>`;
     return;
@@ -587,7 +866,7 @@ function renderFull() {
   let html = `<div class="fp-list-h">Up next · ${Math.max(0, P.order.length - P.pos - 1)} songs${P.shuffle ? ' · shuffled' : ''}</div>`;
   for (let k = P.pos; k < end; k++) {
     const q = P.queue[P.order[k]];
-    html += `<div class="fp-row ${k === P.pos ? 'cur' : ''}" data-fp-jump="${k}"><div class="c">${art(q)}</div><div class="m"><b>${esc(q.title || q.name)}</b><span>${esc(q.artist || 'Unknown Artist')}</span></div><em>${fmtTime(q.duration)}</em></div>`;
+    html += `<div class="fp-row ${k === P.pos ? 'cur' : ''}" data-fp-jump="${k}"><div class="c">${art(q)}</div><div class="m"><b>${esc(q.title || q.name)}</b><span>${esc(q.artist || 'Unknown Artist')}</span></div><em>${fmtTime(q.duration)}</em>${k === P.pos ? '<span class="fp-grip-sp"></span>' : `<button class="fp-grip" title="Drag to reorder">${icon('grip')}</button>`}</div>`;
   }
   list.innerHTML = html;
 }
@@ -607,7 +886,8 @@ const prettyName = (n) => n.replace(/[._]/g, ' ').replace(/\s+/g, ' ').trim();
 
 function posterHTML(it, sub) {
   const p = prog(it.path);
-  const bg = it.poster ? `<img src="${url(it.poster)}" loading="lazy">` : (it.thumb ? `<div class="bg" style="background-image:url('${it.thumb}')"></div>` : `<div class="bg" data-thumb="${esc(it.path)}"></div>`);
+  const tmP = it.poster ? '' : tvPosterImg(it);
+  const bg = it.poster ? `<img src="${url(it.poster)}" loading="lazy">` : tmP ? `<img src="${tmP}" loading="lazy" referrerpolicy="no-referrer">` : (it.thumb ? `<div class="bg" style="background-image:url('${it.thumb}')"></div>` : `<div class="bg" data-thumb="${esc(it.path)}"></div>`);
   return `<div class="poster" data-open="tv" data-path="${esc(it.path)}"><div class="pic">${bg}
     ${p > 0.97 ? `<span class="badge">✓ Watched</span>` : ''}
     <div class="hover-play"><div class="play-fab" style="background:var(--tv)">${icon('play')}</div></div>
@@ -617,6 +897,7 @@ function posterHTML(it, sub) {
 
 function renderTV() {
   const tab = S.tab.tv, sp = tvSplit();
+  tmdbQueueAll();
   if (S.detail && S.detail.kind === 'series') return renderSeries(S.detail.key);
   const head = (t, s) => `<div class="page-head"><div><div class="eyebrow">TV</div><h1>${t}</h1><div class="sub">${s}</div></div></div>`;
   if (tab === 'home') return tvHome();
@@ -625,9 +906,9 @@ function renderTV() {
     if (!sp.movies.length) return head('Movies', '') + emptyState('tv', 'No movies yet', 'Put your .mp4 films in <b>TV/Movies</b>. Add <b>poster.jpg</b> or <b>Film Name.jpg</b> next to a file for a custom poster.');
     const cont = S.lib.tv.filter(x => { const p = prog(x.path); return p > 0.02 && p < 0.95; }).sort((a, b) => S.progress[b.path].at - S.progress[a.path].at);
     const hero = cont[0];
-    return `${hero && !S.query ? `<div class="tv-hero" ${hero.poster ? `style="background-image:url('${url(hero.poster)}')"` : hero.thumb ? `style="background-image:url('${hero.thumb}')"` : `data-thumb-bg="${esc(hero.path)}"`}><div class="in">
+    return `${hero && !S.query ? `<div class="tv-hero" ${tvBackdrop(hero) ? `style="background-image:url('${tvBackdrop(hero)}')"` : hero.poster ? `style="background-image:url('${url(hero.poster)}')"` : hero.thumb ? `style="background-image:url('${hero.thumb}')"` : `data-thumb-bg="${esc(hero.path)}"`}><div class="in">
         <div class="eyebrow" style="color:var(--tv)">Continue watching</div><h2>${esc(prettyName(hero.name))}</h2>
-        <p>${fmtTime(S.progress[hero.path].d - S.progress[hero.path].t)} left</p>
+        <p>${fmtTime(S.progress[hero.path].d - S.progress[hero.path].t)} left</p>${tvAboutHTML(hero)}
         <div class="prog"><i style="width:${prog(hero.path) * 100}%"></i></div>
         <button class="btn primary" data-open="tv" data-path="${esc(hero.path)}">${icon('play')}Resume</button></div></div>` : head('Movies', '')}
       <div class="section-title">All movies<small>${list.length} titles</small></div>
@@ -652,7 +933,8 @@ function renderSeries(name) {
   const eps = S.lib.tv.filter(x => x.sub === 'Series' && seriesKey(x) === name).sort((a, b) => natural(a.path, b.path));
   const seasons = groupBy(eps, e => e.parts[2] || 'Episodes');
   return `<button class="btn" data-act="back" style="margin-bottom:20px">${icon('left')}Back</button>
-    <div class="page-head"><div><div class="eyebrow">Series</div><h1>${esc(name)}</h1><div class="sub">${eps.length} episodes · ${seasons.size} season${seasons.size > 1 ? 's' : ''}</div></div>
+    ${eps[0] && tvBackdrop(eps[0]) ? `<div class="series-bd" style="background-image:url('${tvBackdrop(eps[0])}')"></div>` : ''}
+    <div class="page-head"><div><div class="eyebrow">Series</div><h1>${esc(name)}</h1><div class="sub">${eps.length} episodes · ${seasons.size} season${seasons.size > 1 ? 's' : ''}</div>${eps[0] ? tvAboutHTML(eps[0]) : ''}</div>
     <button class="btn primary" data-open="tv" data-path="${esc((eps.find(e => prog(e.path) < 0.95) || eps[0]).path)}">${icon('play')}Play next</button></div>
     ${[...seasons].map(([s, list]) => `<div class="section-title">${esc(s)}</div><div class="ep-list">${list.map((e, i) => {
       const p = prog(e.path);
@@ -666,14 +948,18 @@ function renderSeries(name) {
 function openVideo(item, cat, playlist) {
   closeOverlays();
   const ov = document.createElement('div');
-  ov.className = 'overlay';
+  ov.className = 'overlay video-ov';
   const nextItem = playlist ? playlist[playlist.findIndex(x => x.path === item.path) + 1] : null;
+  const notes = cat === 'edu';
   ov.innerHTML = `<header><button class="icon-btn" data-x>${icon('left')}</button><h3>${esc(prettyName(item.name))}<small>${esc(item.parts?.slice(1).join(' · ') || item.sub || '')}</small></h3>
+    <button class="icon-btn" data-cc title="Subtitles">${icon('captions')}</button>
+    ${notes ? `<button class="icon-btn" data-notes title="Notes (N)">${icon('notebook')}<em class="nb-count" data-nb-count></em></button>` : ''}
     ${nextItem ? `<button class="btn" data-next>${icon('next')}Next</button>` : ''}<button class="icon-btn" data-x>${icon('x')}</button></header>
-    <div class="stage"><video controls autoplay></video><div class="conv-status" hidden></div></div>`;
+    <div class="stage vstage"><div class="vbox"><video controls autoplay playsinline></video><div class="conv-status" hidden></div><div class="up-next" hidden></div></div>${notes ? '<aside class="vnotes" hidden></aside>' : ''}</div>`;
   document.body.appendChild(ov);
   const v = $('video', ov);
   attachVideo(v, item, $('.conv-status', ov));
+  npVideo(item, cat, v);
   const saved = S.progress[item.path];
   v.addEventListener('loadedmetadata', () => {
     S.durations[item.path] = v.duration;
@@ -683,10 +969,15 @@ function openVideo(item, cat, playlist) {
   const save = () => { if (!v.duration) return; const info = { t: v.currentTime, d: v.duration }; S.progress[item.path] = { ...info, at: Date.now() }; api.setProgress(item.path, info); };
   v.addEventListener('timeupdate', () => { if (Date.now() - last > 4000) { last = Date.now(); save(); } });
   v.addEventListener('pause', save);
-  v.addEventListener('ended', () => { save(); if (nextItem) openVideo(nextItem, cat, playlist); });
-  const close = () => { save(); v.pause(); ov.remove(); render(); };
+  const goNext = () => { save(); openVideo(nextItem, cat, playlist); };
+  v.addEventListener('ended', () => { save(); if (nextItem) upNextCountdown(ov, nextItem, goNext); });
+  let subsOff = () => { };
+  subsInit(v, item, ov).then(f => { subsOff = f; });
+  const notesOff = notes ? notesInit(v, item, ov) : () => { };
+  const studyOff = cat === 'edu' ? studyTrack(v, item) : () => { };
+  const close = () => { save(); v.pause(); subsOff(); notesOff(); studyOff(); ov.remove(); npVideoClosed(); render(); };
   $$('[data-x]', ov).forEach(b => b.onclick = close);
-  const nb = $('[data-next]', ov); if (nb) nb.onclick = () => { save(); openVideo(nextItem, cat, playlist); };
+  const nb = $('[data-next]', ov); if (nb) nb.onclick = goNext;
   ov._close = close;
   if (!audio().paused) audio().pause();
   api.addRecent({ path: item.path, name: prettyName(item.name), cat });
@@ -714,25 +1005,30 @@ function photosHome() {
     `<div class="stat-row">
       <button class="stat" data-tab="all"><b>${L.length}</b><span>All media</span></button>
       <button class="stat" data-tab="photos"><b>${imgs}</b><span>Photos</span></button>
-      <button class="stat" data-tab="videos"><b>${vids}</b><span>Videos</span></button></div>
+      <button class="stat" data-tab="videos"><b>${vids}</b><span>Videos</span></button>
+      ${L.some(x => x.lat != null) ? `<button class="stat" data-tab="places"><b>${L.filter(x => x.lat != null).length}</b><span>On the map</span></button>` : ''}</div>
+    ${S.query.trim() ? '' : memoriesHTML()}
     <div class="section-title">${S.query.trim() ? 'Results' : 'Recently added'}<small>${shown.length} of ${sorted.length}</small></div>
     <div style="--z:${S.zoom}px"><div class="ph-grid">${shown.map((it, i) => phTile(it, i)).join('')}</div></div>`;
 }
 function renderPhotos() {
   const tab = S.tab.photos;
   if (tab === 'home') return photosHome();
-  let L = S.lib.photos;
+  if (tab === 'places') return renderPlaces();
+  if (tab === 'dupes') return renderDupes();
+  let L = S.lib.photos.slice().sort(byTaken);
   if (tab === 'videos') L = L.filter(x => x.type === 'video');
   if (tab === 'photos') L = L.filter(x => x.type === 'image');
   L = filterQ(L);
   S._photoList = L;
   const title = { all: 'All media', videos: 'Videos', photos: 'Photos' }[tab];
   if (!S.lib.photos.length) return `<div class="page-head"><div><h1>${title}</h1></div></div>` + emptyState('photos', 'No media yet', 'Copy photos and videos into your Media folder — subfolders work too.');
-  const months = groupBy(L, x => { const d = new Date(x.mtime); return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }); });
+  const months = groupBy(L, x => photoDate(x).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }));
   let idx = 0;
   return `<div class="ph-toolbar"><div><div class="eyebrow">Media</div><h1 style="font-size:28px;font-weight:800;letter-spacing:-.5px">${title}</h1></div>
       <div class="zoom"><button data-act="zoom-out">${icon('zoomOut')}</button><input type="range" id="zoom" min="90" max="340" value="${S.zoom}" style="--p:${(S.zoom - 90) / 250 * 100}%"><button data-act="zoom-in">${icon('zoomIn')}</button></div></div>
-    <div style="--z:${S.zoom}px" id="phWrap">${[...months].map(([m, items]) => `<div class="month">${esc(m)}<small>${items.length} items</small></div>
+    ${S.query.trim() ? '' : yearJumpHTML(L)}
+    <div style="--z:${S.zoom}px" id="phWrap">${[...months].map(([m, items]) => `<div class="month" data-y="${photoDate(items[0]).getFullYear()}">${esc(m)}<small>${items.length} items</small></div>
       <div class="ph-grid">${items.map(it => phTile(it, idx++)).join('')}</div>`).join('')}</div>`;
 }
 
@@ -741,9 +1037,9 @@ function openLightbox(i) {
   closeOverlays();
   const it = list[i];
   const ov = document.createElement('div'); ov.className = 'overlay';
-  ov.innerHTML = `<header><h3>${esc(it.name)}<small>${new Date(it.mtime).toLocaleString('tr-TR')} · ${fmtSize(it.size)} · ${i + 1}/${list.length}</small></h3>
+  ov.innerHTML = `<header><h3>${esc(it.name)}<small>${photoDate(it).toLocaleString('tr-TR')}${it.lat != null ? ' · 📍' : ''} · ${fmtSize(it.size)} · ${i + 1}/${list.length}</small></h3>
     <button class="icon-btn" data-show>${icon('folder')}</button><button class="icon-btn" data-x>${icon('x')}</button></header>
-    <div class="stage">${it.type === 'image' ? `<img ${NON_NATIVE_IMG.has(it.ext) ? '' : `src="${url(it.path)}"`}>` : `<video controls autoplay></video>`}<div class="conv-status" hidden></div>
+    <div class="stage">${it.type === 'image' ? `<img ${NON_NATIVE_IMG.has(it.ext) ? '' : `src="${url(it.path)}"`}>` : `<video controls autoplay playsinline></video>`}<div class="conv-status" hidden></div>
     ${i > 0 ? `<button class="nav l" data-nav="${i - 1}">${icon('left')}</button>` : ''}${i < list.length - 1 ? `<button class="nav r" data-nav="${i + 1}">${icon('right')}</button>` : ''}</div>`;
   document.body.appendChild(ov);
   if (it.type === 'video') attachVideo($('video', ov), it, $('.conv-status', ov));
@@ -764,7 +1060,7 @@ function eduCourses() {
   return [...m.keys()].sort(natural);
 }
 function eduTabs() {
-  return [['home', 'Home', 'home'], ...eduCourses().map((c, i) => { const st = courseStyle(c, i); return ['c:' + c, c, st.icon, st.color]; }), ['videos', 'Videos', 'video'], ['docs', 'Documents', 'file'], ['youtube', 'YouTube', 'youtube']];
+  return [['home', 'Home', 'home'], ...eduCourses().map((c, i) => { const st = courseStyle(c, i); return ['c:' + c, c, st.icon, st.color]; }), ['videos', 'Videos', 'video'], ['docs', 'Documents', 'file'], ['youtube', 'YouTube', 'youtube'], ['flash', 'Flashcards', 'cards']];
 }
 const lessonsOf = (course) => S.lib.edu.filter(x => x.sub === course).sort((a, b) => natural(a.path, b.path));
 const lessonPct = (it) => it.type === 'doc' ? (S.progress[it.path] ? 1 : 0) : prog(it.path);
@@ -774,6 +1070,7 @@ function renderEdu() {
   const tab = S.tab.edu;
   const head = (e, t, s) => `<div class="page-head"><div><div class="eyebrow">${e}</div><h1>${esc(t)}</h1><div class="sub">${s}</div></div></div>`;
   if (tab === 'youtube') return renderYT();
+  if (tab === 'flash') return renderFlash();
   if (!S.lib.edu.length && !S.yt.length) return head('Edu', 'Lessons', '') + emptyState('edu', 'No lessons yet', 'Make a folder per course inside <b>Edu</b> (e.g. <b>SAT Math</b>) and drop videos & PDFs into it.');
   if (tab === 'home') {
     const vids = S.lib.edu.filter(x => x.type === 'video');
@@ -797,6 +1094,7 @@ function renderEdu() {
       ${nexts.length ? `<div class="section-title">Up next</div><div class="lesson-cards">${nexts.map(n => lessonCard(n, n.type === 'doc' ? 'Notes' : `Lesson ${vl.findIndex(x => x.path === n.path) + 1}`)).join('')}</div>` : ''}
       ${ytCur ? `<div class="section-title">Also in progress</div><div class="lesson-cards">${ytCard(ytCur)}</div>` : ''}`;
     }
+    if (!S.query) html += eduStudyCard();
     const courses = eduCourses();
     if (courses.length) html += `<div class="section-title">Your courses<small>${courses.length} courses</small></div><div class="courses">${courses.map((c, i) => {
       const l = lessonsOf(c), cp = courseProgress(c), st = courseStyle(c, i), col = st.color;
@@ -817,7 +1115,7 @@ function renderEdu() {
     <div style="display:flex;align-items:center;gap:14px">${isCourse ? `<button class="btn" data-course-edit="${esc(tab.slice(2))}">${icon('palette')}Customize</button>` : ''}<div style="width:260px"><div class="pbar"><i style="width:${cp * 100}%"></i></div></div></div></div>
     <div class="lessons">${list.map((it, i) => { const p = lessonPct(it);
       return `<div class="lesson" data-open="edu" data-path="${esc(it.path)}"><div class="ico ${p > 0.95 ? 'done' : ''}">${icon(p > 0.95 ? 'check' : it.type === 'doc' ? 'file' : 'play')}</div>
-        <div><h4>${esc(prettyName(it.name))}</h4><p>${it.type === 'doc' ? it.ext.slice(1).toUpperCase() + ' document' : 'Video'}${tab.startsWith('c:') ? '' : ' · ' + esc(it.sub)} · ${S.durations[it.path] ? fmtTime(S.durations[it.path]) : fmtSize(it.size)}</p></div>
+        <div><h4>${esc(prettyName(it.name))}</h4><p>${it.type === 'doc' ? it.ext.slice(1).toUpperCase() + ' document' : 'Video'}${tab.startsWith('c:') ? '' : ' · ' + esc(it.sub)} · ${S.durations[it.path] ? fmtTime(S.durations[it.path]) : fmtSize(it.size)}${notesCount(it.path)}</p></div>
         <div class="mini"><i style="width:${p * 100}%"></i></div><div class="pct">${p > 0.95 ? 'Done' : p > 0.01 ? '%' + Math.round(p * 100) : '—'}</div></div>`; }).join('')}</div>`;
 }
 // ================= EDU · YOUTUBE =================
@@ -1063,6 +1361,21 @@ function openDoc(it) {
   api.addRecent({ path: it.path, name: prettyName(it.name), cat: 'edu' });
 }
 
+// ================= LINK context =================
+function linkCtx() {
+  return { api, icon, esc, toast, render: () => render(), get query() { return S.query; } };
+}
+
+// ================= STORE context =================
+function storeCtx(cat) {
+  return {
+    cat: cat || 'store',
+    api, icon, esc, toast, render: () => render(),
+    get query() { return S.query; }, get view() { return S.view; },
+    setTab: (t) => { S.tab[cat || 'store'] = t; render(); }
+  };
+}
+
 // ================= STAR context =================
 function starCtx() {
   return { api, settings: S.settings, icon, esc, toast, openSettings, query: S.query };
@@ -1141,8 +1454,7 @@ function bindMain() {
   $$('th[data-sort]').forEach(h => h.onclick = () => toggleSort(h.dataset.sort));
   $$('[data-art-menu]').forEach(b => b.onclick = (e) => { e.stopPropagation(); mergeArtistModal(b.dataset.artMenu); });
   $$('[data-unmerge]').forEach(b => b.onclick = (e) => { e.stopPropagation(); unmergeArtist(b.dataset.unmerge); });
-  $$('[data-tab]').forEach(b => b.onclick = (e) => { e.stopPropagation(); S.tab[S.view] = b.dataset.tab; S.detail = null; S.sort = null; render(); $('#main').scrollTop = 0; });
-  $$('[data-open-folder]').forEach(b => b.onclick = () => api.openFolder(b.dataset.openFolder));
+  bindTabButtons();
   $$('[data-detail]').forEach(b => b.onclick = (e) => { if (e.target.closest('[data-play-group]')) return; S.detail = { kind: b.dataset.detail, key: b.dataset.key }; render(); $('#main').scrollTop = 0; });
   $$('[data-open]').forEach(b => b.onclick = (e) => { e.stopPropagation(); openItem(b.dataset.open, b.dataset.path); });
   $$('[data-recent]').forEach(b => b.onclick = () => { const r = S.recent.find(x => x.path === b.dataset.recent); if (r) openItem(r.cat, r.path); });
@@ -1168,6 +1480,8 @@ async function act(a) {
   if (a === 'play-detail') playQueue(detailTracks(), 0);
   if (a === 'back') { S.detail = null; render(); }
   if (a === 'yt-add') ytAddModal();
+  if (a === 'pomo') pomoStartModal();
+  if (a === 'dupes-scan') dupesScan();
   if (a === 'zoom-in') setZoom(S.zoom + 40);
   if (a === 'zoom-out') setZoom(S.zoom - 40);
   if (a === 'new-playlist') { const name = await promptModal('New playlist', 'Playlist name'); if (name) { S.playlists.push({ id: 'pl' + Date.now(), name, tracks: [] }); await api.savePlaylists(S.playlists); render(); } }
@@ -1228,28 +1542,41 @@ function toast(cat, title, text) {
 function openSettings() {
   const s = S.settings;
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal"><h2>Settings</h2><div class="sub">DotBase creates its folders here and watches them live.</div>
-    <div class="field"><label>DotBase folder</label><div class="row"><div class="inp" id="stRoot">${esc(s.rootPath)}</div><button class="btn" id="stPick">${icon('folder')}Change</button></div>
-      <div class="hint">Music, TV (Movies / Series / TV Shows), Media and Edu are created inside.</div></div>
+  bg.innerHTML = `<div class="modal settings-modal"><h2>Settings</h2><div class="sub">DotBase creates its folders here and watches them live.</div>
+    ${IOS ? `<div class="field"><label>DotBase folder</label><div class="inp" id="stRoot">Files › On My iPhone › DotBase</div>
+      <div class="hint">Put films in TV (Movies / Series / TV Shows), lessons in Edu, photos and videos in Media. iPhone plays mp4, mov and m4v; mkv and avi need converting first.</div></div>` : `<div class="field"><label>DotBase folder</label><div class="row"><div class="inp" id="stRoot">${esc(s.rootPath)}</div><button class="btn" id="stPick">${icon('folder')}Change</button></div>
+      <div class="hint">Music, TV (Movies / Series / TV Shows), Media and Edu are created inside.</div></div>`}
     <div class="field"><label>Appearance</label><div class="seg" id="stTheme">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-th="${k}" class="${(s.theme || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="field"><label>Voice Manager model</label><select class="sel" id="stVoice">${[['tiny', 'Tiny — fastest (~40 MB), weaker Turkish'], ['base', 'Base — balanced (~80 MB)'], ['small', 'Small — best Turkish (~250 MB), slower']].map(([k, l]) => `<option value="${k}" ${(s.voiceModel || 'base') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <div class="hint">Downloaded once on first use, then works offline. Click the mic in the top bar to dictate (Esc stops). The TR+EN chip switches language.</div></div>
+    ${IOS ? '' : `<div class="field"><label>Voice Manager model</label><select class="sel" id="stVoice">${[['tiny', 'Tiny — fastest (~40 MB), weaker Turkish'], ['base', 'Base — balanced (~80 MB)'], ['small', 'Small — best Turkish (~250 MB), slower']].map(([k, l]) => `<option value="${k}" ${(s.voiceModel || 'base') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="hint">Downloaded once on first use, then works offline. Click the mic in the top bar to dictate (Esc stops). The TR+EN chip switches language.${S.os === 'linux' ? ' On Linux the first use also builds the speech engine (needs git, cmake and g++); the microphone is recorded with parec or arecord.' : ''}</div></div>`}
     <div class="field"><label>Location (for Star)</label><div class="row"><input id="stCity" value="${esc(s.city || '')}" placeholder="City"><input id="stLat" value="${s.lat}" placeholder="Lat"><input id="stLon" value="${s.lon}" placeholder="Lon"></div></div>
     <div class="field"><label>lightpollutionmap.info API key (optional)</label><input id="stKey" value="${esc(s.lpKey || '')}" placeholder="Paste key for live light-pollution data">
       <div class="hint">Without a key, Star shows clouds, seeing, moon & planets — light pollution needs the key.</div></div>
+    ${S.os === 'linux' && !S.systemShortcuts && S.mode === 'all' ? `<div class="field"><label>Separate apps</label><div class="row"><button class="btn" id="stShortcuts">${icon('plus')}Add app shortcuts</button></div>
+      <div class="hint">Adds DotBase Music, TV, Edu, Media and Star to your app menu. Each one opens only its own part. From a terminal: dotbase --app music</div></div>` : ''}
+    ${integrationsHTML()}
+    <div class="st-section">${icon('download')}Data</div>
+    ${backupFieldHTML()}
     <div class="actions"><button class="btn" data-c>Cancel</button><button class="btn primary" data-ok>Save</button></div></div>`;
   document.body.appendChild(bg);
+  bindBackup(bg);
+  const integrations = bindIntegrations(bg);
+  const sc = $('#stShortcuts', bg);
+  if (sc) sc.onclick = () => api.createShortcuts().then(p => toast('music', 'Shortcuts added', p), e => toast('music', 'Could not add shortcuts', String(e))); 
   let root = s.rootPath, theme = s.theme || 'dark';
-  $$('#stTheme button', bg).forEach(b => b.onclick = () => { theme = b.dataset.th; $$('#stTheme button', bg).forEach(x => x.classList.toggle('on', x === b)); applyTheme(theme); });
-  $('#stPick', bg).onclick = async () => { const p = await api.chooseRoot(); if (p) { root = p; $('#stRoot', bg).textContent = p; } };
+  $$('#stTheme button', bg).forEach(b => b.onclick = () => { theme = b.dataset.th; try { localStorage.setItem('db.themeChosen', '1'); } catch {} $$('#stTheme button', bg).forEach(x => x.classList.toggle('on', x === b)); applyTheme(theme); });
+  if ($('#stPick', bg)) $('#stPick', bg).onclick = async () => { const p = await api.chooseRoot(); if (p) { root = p; $('#stRoot', bg).textContent = p; } };
   $('[data-c]', bg).onclick = () => { applyTheme(s.theme); bg.remove(); };
   $('[data-ok]', bg).onclick = async () => {
-    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: $('#stVoice', bg).value };
+    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: ($('#stVoice', bg) || {}).value || s.voiceModel || 'base', ...integrations() };
+    const tmdbChanged = ns.tmdbKey !== (s.tmdbKey || '');
     const rootChanged = root !== s.rootPath;
     S.settings = await api.saveSettings(ns);
     bg.remove();
     if (rootChanged) S.lib = await api.scanAll();
     if (window.StarView) StarView.invalidate();
+    if (tmdbChanged) { TM.failed = false; TM.queue = []; }
+    npConfig();
     render();
   };
   bg.onclick = (e) => { if (e.target === bg) { applyTheme(S.settings.theme); bg.remove(); } };
@@ -1269,7 +1596,7 @@ function bindTop() {
   };
   $('#searchClear').onclick = (e) => { e.preventDefault(); inp.value = ''; inp.oninput(); inp.focus(); };
   $('#btnSettings').onclick = openSettings;
-  $('#btnProfile').onclick = openProfile;
+  $('#btnProfile').onclick = IOS ? openComputer : openProfile;   // iPhone: the account is the computer's
   $('#logo').title = 'DotBase home';
   $('#btnTheme').onclick = toggleTheme;
   $('#btnMic').onclick = () => VoiceManager.toggle();
@@ -1298,6 +1625,7 @@ function bindTop() {
 const NON_NATIVE_VIDEO = new Set(['.mpg', '.mpeg', '.mpe', '.mpg2', '.m2v', '.mp2v', '.mts', '.m2ts', '.ts', '.tp', '.trp', '.vob', '.3gp', '.3g2', '.3gpp', '.avi', '.flv', '.f4v',
   '.wmv', '.asf', '.ogm', '.divx', '.xvid', '.rm', '.rmvb', '.mxf', '.mod', '.tod', '.dv', '.hevc', '.h264', '.265']);
 const NON_NATIVE_IMG = new Set(['.tif', '.tiff', '.heic', '.heif', '.jxl', '.dng', '.cr2', '.cr3', '.nef', '.arw', '.orf', '.rw2', '.raf', '.pef', '.srw']);
+if (IOS) ['.heic', '.heif', '.tif', '.tiff'].forEach(e => NON_NATIVE_IMG.delete(e));   // iPhone shows these itself
 const convListeners = new Map();
 async function prepareVideo(item, statusEl) {
   if (statusEl) { statusEl.hidden = false; statusEl.textContent = 'Converting for playback… 0%'; }
@@ -1316,6 +1644,12 @@ function attachVideo(v, item, statusEl) {
     const f = await prepareVideo(item, statusEl);
     if (f && v.isConnected) { v.src = url(f); v.play().catch(() => {}); }
   };
+  if (IOS) {                                            // iPhone: no ffmpeg, so explain instead of converting
+    const cannot = () => { if (!statusEl) return; statusEl.hidden = false; const ext = (item.ext || '').toLowerCase(); statusEl.textContent = ['.mp4', '.m4v', '.mov'].includes(ext) ? 'iPhone could not play this file: its video or audio format is not supported. Convert it to mp4 (H.264 + AAC) on the computer.' : `iPhone cannot play ${ext.replace('.', '').toUpperCase() || 'these'} files. Convert it to mp4 on the computer.`; };
+    v.addEventListener('error', cannot);
+    if (NON_NATIVE_VIDEO.has(item.ext)) cannot(); else v.src = url(item.path);
+    return;
+  }
   v.addEventListener('error', convert);                 // tarayıcı codec'i çözemezse (HEVC, DTS…) otomatik dönüştür
   if (NON_NATIVE_VIDEO.has(item.ext)) convert(); else v.src = url(item.path);
 }
@@ -1436,12 +1770,12 @@ function openProfile() {
   const pr = S.profile || {};
   let avatar;                           // undefined: değişmedi · '': kaldırıldı · dataURL: yeni
   const bg = document.createElement('div'); bg.className = 'modal-bg';
-  bg.innerHTML = `<div class="modal"><h2>Profile</h2><div class="sub">Your account details. Sign-in and sync switch on once the backend is ready.</div>
+  bg.innerHTML = `<div class="modal"><h2>${pr.hasPassword ? 'Account' : 'Create account'}</h2><div class="sub">DotBase on your iPhone and DB Music sign in with this name and password.</div>
     <div class="pf-photo"><div class="pf-av" id="pfAv"></div><div class="btn-row"><button class="btn" data-pick>${icon('photos')}Change photo</button><button class="btn" data-rmv>Remove</button></div></div>
     <div class="field"><label>Name</label><input id="pfName" value="${esc(pr.name || '')}" placeholder="Your name" autocomplete="off"></div>
     <div class="field"><label>Email</label><input id="pfMail" value="${esc(pr.email || '')}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field"><label>Password</label><input id="pfPw" type="password" placeholder="${pr.hasPassword ? '•••••••• (leave blank to keep)' : 'Choose a password'}" autocomplete="new-password">
-      <div class="hint" id="pfHint">Stored only on this device, as a salted hash, until accounts are available.</div></div>
+      <div class="hint" id="pfHint">Kept only on this computer, as a salted hash. Changing it signs every phone out.</div></div>
     <div class="actions"><button class="btn" data-c>Cancel</button><button class="btn primary" data-ok>Save</button></div></div>`;
   document.body.appendChild(bg);
   const paint = () => {
@@ -1484,6 +1818,7 @@ function musicHome() {
   const topArtists = [...artists].filter(([n]) => n !== 'Unknown Artist').sort((a, b) => b[1].length - a[1].length).slice(0, 8);
   return head(`${L.length} songs · ${albums.size} albums · ${artists.size} artists`) +
     (played.length ? `<div class="section-title">Jump back in</div><div class="cards">${played.slice(0, 6).map(tcard).join('')}</div>` : '') +
+    musicHomeExtras() + smartRowHTML(false) +
     `<div class="section-title">Recently added<small>${Math.min(12, L.length)} of ${L.length}</small></div><div class="cards">${L.slice(0, 12).map(tcard).join('')}</div>` +
     (topAlbums.length ? `<div class="section-title">Albums<button class="link" data-tab="albums">See all</button></div><div class="cards">${topAlbums.map(([name, tr]) => { const c = tr.find(t => t.cover) || tr[0];
       return `<div class="card" data-detail="album" data-key="${esc(name)}"><div class="art">${art(c)}<div class="play-fab" data-play-group="album" data-key="${esc(name)}">${icon('play')}</div></div><h4>${esc(name)}</h4><p>${esc(tr[0].artist || 'Unknown Artist')} · ${tr.length} songs</p></div>`; }).join('')}</div>` : '') +
@@ -1503,9 +1838,9 @@ function tvHome() {
   const hero = cont[0];
   const recent = filterQ(L.filter(x => x.sub !== 'Series')).slice(0, 12);
   const series = [...groupBy(sp.series, seriesKey)].filter(([k, eps]) => { const q = S.query.trim().toLocaleLowerCase('tr'); return !q || k.toLocaleLowerCase('tr').includes(q); }).sort((a, b) => natural(a[0], b[0])).slice(0, 8);
-  return (hero && !S.query ? `<div class="tv-hero" ${hero.poster ? `style="background-image:url('${url(hero.poster)}')"` : hero.thumb ? `style="background-image:url('${hero.thumb}')"` : `data-thumb-bg="${esc(hero.path)}"`}><div class="in">
+  return (hero && !S.query ? `<div class="tv-hero" ${tvBackdrop(hero) ? `style="background-image:url('${tvBackdrop(hero)}')"` : hero.poster ? `style="background-image:url('${url(hero.poster)}')"` : hero.thumb ? `style="background-image:url('${hero.thumb}')"` : `data-thumb-bg="${esc(hero.path)}"`}><div class="in">
         <div class="eyebrow" style="color:var(--tv)">Continue watching</div><h2>${esc(prettyName(hero.name))}</h2>
-        <p>${fmtTime(S.progress[hero.path].d - S.progress[hero.path].t)} left</p>
+        <p>${fmtTime(S.progress[hero.path].d - S.progress[hero.path].t)} left</p>${tvAboutHTML(hero)}
         <div class="prog"><i style="width:${prog(hero.path) * 100}%"></i></div>
         <button class="btn primary" data-open="tv" data-path="${esc(hero.path)}">${icon('play')}Resume</button></div></div>` : head) +
     (cont.length > 1 && !S.query ? `<div class="section-title">Continue watching<small>${cont.length - 1} more</small></div><div class="posters">${cont.slice(1, 7).map(m => posterHTML(m)).join('')}</div>` : '') +
