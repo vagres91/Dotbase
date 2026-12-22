@@ -145,12 +145,27 @@ async function toggleTheme() {
 }
 if (sysDark && sysDark.addEventListener) sysDark.addEventListener('change', () => { if (S.settings.theme === 'system') applyTheme('system'); });
 
+// The dot: entering a world, a dot of its colour grows from where it was clicked and fades (same move as the splash).
+let goOrigin = null;
+document.addEventListener('pointerdown', (e) => { goOrigin = { x: e.clientX, y: e.clientY }; }, true);
+function worldDot(view) {
+  const c = CATS[view]; if (!c || IOS) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const o = goOrigin || { x: innerWidth / 2, y: innerHeight / 2 }; goOrigin = null;
+  const d = document.createElement('i');
+  d.className = 'world-dot';
+  const r = Math.hypot(Math.max(o.x, innerWidth - o.x), Math.max(o.y, innerHeight - o.y));
+  d.style.cssText = `left:${o.x}px;top:${o.y}px;--c:${c.color};--s:${(r / 6).toFixed(1)}`;
+  document.body.appendChild(d);
+  d.addEventListener('animationend', () => d.remove());
+}
 function go(view, tab) {
   if (IOS && view === 'music') { openDbMusic(); return; }
   if (S.mode !== 'all') {                       // ayrı uygulamada başka bölüme geçilmez; "ana sayfa" = kendi ana sayfası
     if (view === 'home') { view = S.mode; tab = tab || HOME_TAB[S.mode]; }
     else if (view !== S.mode) return;
   }
+  if (view !== S.view && view !== 'home') worldDot(view);
   S.view = view; S.detail = null; S.sort = null;
   if (tab) S.tab[view] = tab;
   S.query = ''; $('#search').value = ''; $('#searchClear').hidden = true; $('#searchKbd').hidden = false;
@@ -167,6 +182,8 @@ function render(light) {
   const main = $('#main');
   main.className = 'main';
   if (!light) $('#search').placeholder = S.view === 'home' ? 'Search everything in DotBase…' : `Search ${CATS[S.view].label}…`;
+  body.classList.toggle('no-rail', S.mode !== 'all' || IOS || S.view === 'home');
+  if (!light) renderRail();
   if (S.view === 'home') {
     body.classList.add('no-side');
     if (!light) $('#sidebar').innerHTML = '';
@@ -213,6 +230,13 @@ function renderLogo() {
 function bindTabButtons() {
   $$('[data-tab]').forEach(b => b.onclick = (e) => { e.stopPropagation(); S.tab[S.view] = b.dataset.tab; S.detail = null; S.sort = null; S.flashDeck = null; render(); $('#main').scrollTop = 0; });
   $$('[data-open-folder]').forEach(b => b.onclick = () => api.openFolder(b.dataset.openFolder));
+}
+// World rail: one dot per world, always one click away (desktop, full DotBase only).
+function renderRail() {
+  const el = $('#rail'); if (!el) return;
+  if (S.mode !== 'all' || IOS || S.view === 'home') { el.innerHTML = ''; return; }
+  el.innerHTML = `<button class="rail-home" data-go="home" title="DotBase home" aria-label="DotBase home"><span class="logo-glyph"></span></button>
+    <div class="rail-worlds">${ORDER.map(k => `<button class="rail-w ${S.view === k ? 'on' : ''}" style="--c:${CATS[k].color}" data-go="${k}" title="${CATS[k].label}" aria-label="${CATS[k].label}" ${S.view === k ? 'aria-current="page"' : ''}>${icon(CATS[k].icon)}</button>`).join('')}</div>`;   // clicks are bound with the other [data-go] buttons in bindMain
 }
 function renderSidebar() {
   const cat = S.view, c = CATS[cat];

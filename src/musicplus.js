@@ -37,7 +37,7 @@ function smartTracks(key) {
 }
 function smartArt(key, cls = '') {
   const m = SMART[key];
-  return `<div class="smart-art ${cls}" style="background:linear-gradient(135deg,${m.c[0]},${m.c[1]})">${icon(m.icon)}</div>`;
+  return `<div class="smart-art ${cls}" style="--c:${m.c[0]};--c2:${m.c[1]}">${icon(m.icon)}</div>`;
 }
 function smartRowHTML(tail = true) {
   if (!S.lib.music.length) return '';
