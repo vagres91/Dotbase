@@ -24,7 +24,7 @@
   /* ink: four text levels */
   --ink: #ecedf2;
   --haze: #9a9fb0;
-  --ash: #646a7b;
+  --ash: #868b9d;
   --fog: #444a58;
   /* geometry */
   --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px;
@@ -45,7 +45,7 @@
   --night: #f4f5f9; --night-in: #eceef4;
   --hull: #ffffff; --hull-2: #f7f8fb; --hull-3: #ffffff;
   --seam: rgba(20, 22, 30, .06); --seam-2: rgba(20, 22, 30, .10); --seam-3: rgba(20, 22, 30, .16);
-  --ink: #14161e; --haze: #596077; --ash: #8b91a5; --fog: #b4b9c7;
+  --ink: #14161e; --haze: #535a70; --ash: #676d83; --fog: #b4b9c7;
   --float: 0 18px 44px -18px rgba(20, 22, 30, .32);
   --bg: var(--night); --bg-2: var(--night-in); --panel: var(--hull); --panel-2: var(--hull-2);
   --line: var(--seam-2); --line-2: var(--seam-3); --text: var(--ink); --muted: var(--haze); --dim: var(--ash);
@@ -272,7 +272,7 @@ body:not([data-cat="home"]) .main,
 @keyframes floatIn { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 
 /* ---------- Player bar ---------- */
-.player { height: 80px; background: var(--hull); border-top-color: var(--seam); }
+.player { background: var(--hull); border-top-color: var(--seam); }
 .player::before, .player::after { opacity: .28; }
 .np .c { border-radius: var(--r-sm); }
 .ctl .btns button { transition: color var(--t-fast), background var(--t-fast), transform var(--t-fast); }
@@ -379,3 +379,45 @@ input[type=range] { background-color: var(--seam-3); }
 .pbar i { background: var(--edu); }
 .st-ptrack i { background: var(--accent); }
 .lesson-card .pic.doc { background: radial-gradient(90% 120% at 50% 110%, color-mix(in srgb, var(--edu) 28%, transparent), transparent 65%), var(--hull-2); }
+
+/* ---------- Narrow windows (min 850px): the rail costs 64px, so the menu and padding give some back ---------- */
+@media (max-width: 1180px) {
+  :root:not([data-platform="ios"]) .body { grid-template-columns: 64px 184px 1fr; }
+  :root:not([data-platform="ios"]) .body.no-rail { grid-template-columns: 184px 1fr; }
+  :root:not([data-platform="ios"]) .main { padding: 26px 24px 40px; }
+}
+.main { container-type: inline-size; container-name: world; }
+.main.tinted { overflow-x: hidden; }          /* the cover-colour lights must not open a sideways scrollbar */
+.srow { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
+.srow > div { min-width: 0; }
+@container world (max-width: 860px) {
+  .moon-hero { grid-template-columns: auto minmax(0, 1fr); gap: 24px 28px; padding: 26px; }
+  .mh-next { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 12px 24px; padding: 18px 0 0; border-left: 0; border-top: 1px solid rgba(93, 103, 238, .16); }
+  .mh-grid { grid-template-columns: repeat(2, auto); }
+}
+.page-head { flex-wrap: wrap; }
+.page-head > div:first-child { min-width: 0; }
+@container world (max-width: 760px) {
+  .sky-hero { grid-template-columns: minmax(0, 1fr); }
+  .sh-right { flex-direction: row; justify-content: flex-start; padding-top: 0; }
+  .sh-stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .continue { grid-template-columns: minmax(0, 1fr); }
+}
+@container world (max-width: 760px) { .star-grid { grid-template-columns: minmax(0, 1fr); } }
+/* light theme: small world-coloured labels need more ink to stay readable */
+:root[data-theme="light"] .eyebrow { color: color-mix(in srgb, var(--accent) 62%, #14161e); }
+:root:not([data-theme="light"]) .eyebrow { color: color-mix(in srgb, var(--accent) 72%, #fff); }
+
+/* ---------- Performance: big blurred lights only move while you can see them ---------- */
+.fp:not(.open) .fp-bg i { animation-play-state: paused; }     /* full player closed: its 4 blur lights were looping off-screen */
+.player.fp-on::before, .player.fp-on::after { animation-play-state: paused; }   /* hidden under the full player */
+.player.hidden::before, .player.hidden::after { animation: none; }
+@container world (max-width: 560px) {
+  .twilight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .moon-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: 22px 18px; }
+  .mh-info { min-width: 0; width: 100%; }
+  .mh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+  .mh-next { justify-content: center; }
+}
+/* the moon card stays a night sky in both themes, so its text stays light (as .sky-hero already does) */
+:root[data-theme="light"] .moon-hero { --text: #ecedf2; --ink: #ecedf2; --muted: #9a9fb2; --haze: #9a9fb2; --dim: #6b7086; color: #ecedf2; }

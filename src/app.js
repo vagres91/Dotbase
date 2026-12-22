@@ -156,8 +156,11 @@ function worldDot(view) {
   d.className = 'world-dot';
   const r = Math.hypot(Math.max(o.x, innerWidth - o.x), Math.max(o.y, innerHeight - o.y));
   d.style.cssText = `left:${o.x}px;top:${o.y}px;--c:${c.color};--s:${(r / 6).toFixed(1)}`;
+  document.querySelectorAll('.world-dot').forEach((x, i, all) => { if (all.length - i > 2) x.remove(); });   // at most 3 at once
   document.body.appendChild(d);
-  d.addEventListener('animationend', () => d.remove());
+  const done = () => d.remove();
+  d.addEventListener('animationend', done);
+  setTimeout(done, 700);          // a hidden window never ends the animation: remove it anyway
 }
 function go(view, tab) {
   if (IOS && view === 'music') { openDbMusic(); return; }
