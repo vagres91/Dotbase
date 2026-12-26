@@ -265,6 +265,7 @@ pub fn run() {
             link::link_open_folder,
             link::browser::link_open_private,
             link::browser::link_open_browser,
+            link::browser::link_open_surf,
             link::browser::link_browser_nav,
             link::browser::link_browser_save,
             link::vault::link_vault_status,

@@ -109,6 +109,7 @@
       openFolder: () => invoke('link_open_folder'),
       openPrivate: (url) => invoke('link_open_private', { url }),
       openBrowser: (url) => invoke('link_open_browser', { url }),
+      openSurf: (url, isPrivate) => invoke('link_open_surf', { url, private: isPrivate }),
       vaultStatus: () => invoke('link_vault_status'),
       vaultSetup: (password) => invoke('link_vault_setup', { password }),
       vaultUnlock: (password) => invoke('link_vault_unlock', { password }),

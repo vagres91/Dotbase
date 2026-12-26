@@ -96,6 +96,9 @@ body[data-cat="link"] .main { background: radial-gradient(1000px 460px at 90% -1
 .lk-reader .lk-rmeta h3 { flex: none; }
 .lk-rurl { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 .lk-reader .sel { max-width: 170px; height: 36px; margin-right: 4px; }
-.lk-reader .icon-btn:disabled { opacity: .35; pointer-events: none; }
+.lk-reader .lk-surf { height: 36px; margin-right: 4px; white-space: nowrap; flex: none; }
+.lk-reader .lk-surf svg { color: #1fbf8f; }
+@media (max-width: 1000px) { .lk-reader .lk-surf span { display: none; } }
+.lk-reader .icon-btn:disabled, .lk-reader .lk-surf:disabled { opacity: .35; pointer-events: none; }
 .lk-reader iframe { flex: 1; width: 100%; height: auto; border: 0; border-radius: 0; background: #fff; }
 .lk-wrap select.sel, .lk-reader select.sel { width: auto; }

@@ -20,6 +20,11 @@ pub fn link_open_browser(app: AppHandle, url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn link_open_surf(_url: String, _private: bool) -> Result<(), String> {
+    Err("Surf is only on the computer".into())
+}
+
+#[tauri::command]
 pub fn link_browser_nav(_webview: Webview, _action: String, _url: Option<String>) -> Result<(), String> {
     Err("The mini browser is only on the computer".into())
 }

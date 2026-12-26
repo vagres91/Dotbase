@@ -186,7 +186,7 @@
         delete: async (id) => { lib.pages = lib.pages.filter((x) => x.id !== id); vault.pages = vault.pages.filter((x) => x.id !== id); },
         saveCategory: async (id, name, color) => { const c = id ? Object.assign(lib.categories.find((x) => x.id === id), { name, color }) : { id: 'c' + Date.now(), name, color }; if (!id) lib.categories.push(c); return c; },
         deleteCategory: async (id) => { lib.categories = lib.categories.filter((x) => x.id !== id); },
-        refresh: async (id) => find(id), importFile: async () => { throw 'Not in preview'; }, openFolder: async () => {}, openPrivate: async () => 'system', openBrowser: async () => {}
+        refresh: async (id) => find(id), importFile: async () => { throw 'Not in preview'; }, openFolder: async () => {}, openPrivate: async () => 'system', openBrowser: async () => {}, openSurf: async () => {}
       };
     })()
   };

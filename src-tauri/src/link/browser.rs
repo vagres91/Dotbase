@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde::Serialize;
@@ -33,7 +33,7 @@ fn private_flag(desktop: &str) -> Option<&'static str> {
         Some("--private-window")
     } else if d.contains("edge") {
         Some("--inprivate")
-    } else if d.contains("opera") {
+    } else if d.contains("opera") || d == "db-surf.desktop" {
         Some("--private")
     } else if ["chrom", "brave", "vivaldi", "thorium", "helium"].iter().any(|b| d.contains(b)) {
         Some("--incognito")
@@ -89,6 +89,39 @@ pub fn link_open_private(app: AppHandle, url: String) -> Result<String, String> 
     }
     link_open_browser(app, url)?;
     Ok("app".into())
+}
+
+/// Where Surf is installed, if it is.
+fn surf_program() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "db-surf.exe" } else { "db-surf" };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain([PathBuf::from("/usr/bin")])
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
+fn surf_args(url: String, private: bool) -> Vec<String> {
+    if private { vec!["--private".into(), url] } else { vec![url] }
+}
+
+/// Opens the address in Surf. A running Surf takes it as a new tab; `private` asks for
+/// a private window, so pages from Secret leave nothing in Surf's history.
+#[tauri::command]
+pub fn link_open_surf(url: String, private: bool) -> Result<(), String> {
+    let url = normalize_url(&url)?;
+    let program = surf_program().ok_or("Surf is not installed. You can get it from the DotBase Store.")?;
+    let mut child = crate::util::cmd(program)
+        .args(surf_args(url, private))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Surf could not be opened: {e}"))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
 /// Opens the Link mini browser: toolbar on top, incognito page below.

@@ -314,6 +314,11 @@ const LinkView = (() => {
     try { const where = await api().openPrivate(url); C.toast('link', 'Private window', where === 'system' ? 'Opened in your browser\'s private window' : 'Opened in the private Link browser'); } catch (e) { fail(e); }
   }
   async function openBrowser(url) { try { await api().openBrowser(url || 'https://duckduckgo.com'); } catch (e) { fail(e); } }
+  // Surf runs on the computer only. Pages from Secret go to a private Surf window.
+  const hasSurf = () => document.documentElement.dataset.platform !== 'ios';
+  async function openSurf(p) {
+    try { await api().openSurf(p.url, isSecret(p)); C.toast('link', 'Surf', isSecret(p) ? 'Opened in a private Surf window' : 'Opened with Surf'); } catch (e) { fail(e); }
+  }
   async function toSecret(id) {
     if (!L.vault.exists) { C.toast('link', 'Secret', 'Set up Secret first: open it in the sidebar'); return; }
     if (!L.vault.unlocked) { C.toast('link', 'Secret is locked', 'Unlock Secret first'); return; }
@@ -356,6 +361,7 @@ const LinkView = (() => {
       <span class="lk-rfav"></span>
       <div class="lk-rmeta"><h3></h3><div class="lk-rurl"></div></div>
       <select class="sel lk-rcat"></select>
+      ${hasSurf() ? `<button class="btn lk-surf" data-r="surf" title="Open the original with Surf">${ic('surf')}<span>Open with Surf</span></button>` : ''}
       <button class="icon-btn" data-r="star" title="Favorite (F)">${ic('starAz')}</button>
       <button class="icon-btn" data-r="private" title="Open the original in a private window">${ic('incognito')}</button>
       <button class="icon-btn" data-r="browser" title="Open in the private Link browser">${ic('globe')}</button>
@@ -372,6 +378,7 @@ const LinkView = (() => {
       const r = b.dataset.r;
       if (r === 'close') closeReader();
       if (r === 'star') patch(q.id, { favorite: !q.favorite });
+      if (r === 'surf') openSurf(q);
       if (r === 'private') openPrivate(q.url);
       if (r === 'browser') openBrowser(q.url);
       if (r === 'refresh') refresh(q.id);
@@ -391,7 +398,7 @@ const LinkView = (() => {
     sel.innerHTML = isSecret(p) ? '<option>🔒 Secret</option>' : catOptions(p.category || '', false);
     sel.disabled = isSecret(p);
     ov.querySelector('[data-r="star"]').classList.toggle('lk-on', p.favorite);
-    ['private', 'browser', 'refresh'].forEach((k) => { ov.querySelector(`[data-r="${k}"]`).disabled = !isWeb(p.url); });
+    ['surf', 'private', 'browser', 'refresh'].forEach((k) => { const b = ov.querySelector(`[data-r="${k}"]`); if (b) b.disabled = !isWeb(p.url); });
   }
   function closeReader() {
     L.open = null;
@@ -425,6 +432,7 @@ const LinkView = (() => {
     const web = isWeb(p.url), sec = isSecret(p);
     menu(x, y, [
       { icon: 'bookOpen', text: 'Open saved page', run: () => openReader(p.id) },
+      ...(web && hasSurf() ? [{ icon: 'surf', text: 'Open with Surf', run: () => openSurf(p) }] : []),
       ...(web ? [{ icon: 'incognito', text: 'Open original privately', run: () => openPrivate(p.url) },
         { icon: 'globe', text: 'Open in private Link browser', run: () => openBrowser(p.url) }] : []),
       '-',
