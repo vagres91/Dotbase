@@ -1,7 +1,9 @@
 mod appstore;
 mod commands;
+mod debs;
 mod lyrics_online;
 mod ffmpeg;
+mod flatpaks;
 mod iptv;
 mod lan;
 mod link;
@@ -306,10 +308,23 @@ pub fn run() {
             snaps::snap_setup,
             snaps::snap_installed,
             snaps::snap_updates,
-            snaps::snap_categories,
             snaps::snap_find,
             snaps::snap_change,
             snaps::snap_open,
+            flatpaks::flatpak_status,
+            flatpaks::flatpak_setup,
+            flatpaks::flatpak_installed,
+            flatpaks::flatpak_updates,
+            flatpaks::flatpak_find,
+            flatpaks::flatpak_detail,
+            flatpaks::flatpak_change,
+            flatpaks::flatpak_open,
+            debs::system_updates,
+            debs::system_upgrade,
+            debs::system_fonts,
+            debs::system_font_change,
+            debs::system_addons,
+            debs::system_addons_open,
             pdev::pdev_pick,
             pdev::pdev_read,
             pdev::pdev_save,

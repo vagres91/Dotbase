@@ -117,15 +117,15 @@ fn slim(s: &Value) -> Value {
         s["media"].as_array().into_iter().flatten().find(|m| m["type"] == "icon").and_then(|m| m["url"].as_str())
     });
     json!({
-        "name": s["name"],
+        "src": "snap", "id": s["name"],
         "title": s["title"].as_str().filter(|t| !t.is_empty()).or(s["name"].as_str()),
         "summary": s["summary"], "description": s["description"],
-        "publisher": s["publisher"]["display-name"], "validation": s["publisher"]["validation"],
+        "publisher": s["publisher"]["display-name"], "verified": matches!(s["publisher"]["validation"].as_str(), Some("verified" | "starred")),
         "version": s["version"], "revision": s["revision"], "channel": s["channel"], "license": s["license"],
         "size": s["download-size"].as_u64().or(s["installed-size"].as_u64()),
         "classic": s["confinement"] == "classic",
         "icon": icon, "shots": shots,
-        "open": open_app(s),
+        "open": open_app(s).is_some(),
     })
 }
 
@@ -303,15 +303,6 @@ pub async fn snap_updates() -> Res<Vec<Value>> {
     blocking(|| Ok(app_list(&get(SOCKET, "/v2/find?select=refresh").map_err(explain)?).into_iter().map(slim).collect())).await
 }
 
-#[tauri::command]
-pub async fn snap_categories() -> Res<Vec<String>> {
-    blocking(|| {
-        let r = get(SOCKET, "/v2/categories").map_err(explain)?;
-        Ok(r.as_array().into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_string)).collect())
-    })
-    .await
-}
-
 /// Searches the Snap Store by text, or lists one of its categories.
 #[tauri::command]
 pub async fn snap_find(text: String, category: String) -> Res<Vec<Value>> {
@@ -456,7 +447,8 @@ mod tests {
         let list = app_list(&r);
         assert_eq!(list.len(), 1);
         let s = slim(list[0]);
-        assert_eq!((&s["title"], &s["icon"], &s["open"], &s["classic"]), (&json!("vlc"), &json!("https://x/i.png"), &json!("vlc"), &json!(false)));
+        assert_eq!((&s["title"], &s["icon"], &s["open"], &s["classic"]), (&json!("vlc"), &json!("https://x/i.png"), &json!(true), &json!(false)));
+        assert_eq!((&s["id"], &s["verified"], open_app(list[0])), (&json!("vlc"), &json!(true), Some("vlc".into())));
         assert_eq!(s["shots"], json!(["https://x/s.png"]));
         assert_eq!(open_app(&json!({ "name": "srv", "apps": [{ "name": "srv", "daemon": "simple" }, { "name": "cli" }] })), None);
     }

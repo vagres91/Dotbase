@@ -28,7 +28,7 @@ const CATS = {
 // iPhone: the Music tile opens the separate DB Music app (openDbMusic in phone.js).
 const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'iptv', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
 // Her uygulamanın kendi Home sekmesi (DotBase ana menüsü sadece sol üstteki logodan açılır)
-const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' };
+const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'home', pdev: 'home' };
 const COURSE_ICONS = ['calc', 'globe', 'code', 'book', 'lightbulb', 'sparkles'];
 function courseIcon(name, i) { const n = name.toLowerCase(); if (/math|calc|matem/.test(n)) return 'calc'; if (/ielts|toefl|english|ingiliz|lang|dil/.test(n)) return 'globe'; if (/program|code|kod|js|python|web/.test(n)) return 'code'; return COURSE_ICONS[i % COURSE_ICONS.length]; }
 const COURSE_COLORS = ['#2f93d6', '#19c0e6', '#ff5b37', '#8b4af0', '#5d67ee', '#ff8a4c'];
@@ -48,7 +48,7 @@ const S = {
   os: '',
   systemShortcuts: false,
   view: 'home',
-  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' },
+  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'home', pdev: 'home' },
   detail: null,            // { kind: 'album'|'artist'|'playlist'|'series', key }
   lib: { music: [], tv: [], photos: [], edu: [] },
   settings: {}, playlists: [], progress: {}, recent: [], yt: [],
@@ -247,18 +247,19 @@ function renderSidebar() {
   if (cat === 'edu') tabs = eduTabs();
   if (cat === 'link') tabs = LinkView.tabs();
   if (cat === 'iptv') tabs = IptvView.tabs();
-  if (cat === 'store') tabs = StoreView.tabs();
+  if (cat === 'store') tabs = StoreView.tabs(S.tab.store);
   if (cat === 'pdev') tabs = PdevView.tabs();
-  const counts = sideCounts(cat);
+  const counts = sideCounts(cat), scroll = $('#sidebar').scrollTop;
   $('#sidebar').innerHTML = `
     <div class="side-label">${c.label}</div>
-    ${tabs.map(([k, l, ic, col]) => `<button class="tab ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
+    ${tabs.map(([k, l, ic, col, cls]) => k === '-' ? '<hr class="side-sep">' : `<button class="tab ${cls || ''} ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
     <div class="side-foot">
       ${cat === 'link' ? LinkView.sideFoot() : cat === 'iptv' ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
         <div class="live" title="${esc(S.settings.rootPath)}"><span class="dot"></span><span class="path">Live · ${esc(folderName(cat))}</span></div>
         <button class="ghost-btn" data-open-folder="${cat}">${icon('folder')}Open folder</button>` : `
         <div class="live"><span>${icon('pin')}</span><span class="path">${esc(S.settings.city || '')} · ${(+S.settings.lat).toFixed(2)}, ${(+S.settings.lon).toFixed(2)}</span></div>`}
     </div>`;
+  $('#sidebar').scrollTop = scroll;
   bindTabButtons();
   if (cat === 'link') LinkView.bindSidebar($('#sidebar'));
   if (cat === 'iptv') IptvView.bindSidebar($('#sidebar'));

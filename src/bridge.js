@@ -156,10 +156,29 @@
         setup: () => invoke('snap_setup'),
         installed: () => invoke('snap_installed'),
         updates: () => invoke('snap_updates'),
-        categories: () => invoke('snap_categories'),
         find: (text, category) => invoke('snap_find', { text, category }),
         change: (key, name, action, classic) => invoke('snap_change', { key, name, action, classic: !!classic }),
         open: (name) => invoke('snap_open', { name })
+      },
+      // Flatpak apps: Flathub's web API and the flatpak program (flatpaks.rs).
+      flatpak: {
+        status: () => invoke('flatpak_status'),
+        setup: () => invoke('flatpak_setup'),
+        installed: () => invoke('flatpak_installed'),
+        updates: () => invoke('flatpak_updates'),
+        find: (kind, value, page) => invoke('flatpak_find', { kind, value, page }),
+        detail: (id) => invoke('flatpak_detail', { id }),
+        change: (key, id, action, user) => invoke('flatpak_change', { key, id, action, user: !!user }),
+        open: (id) => invoke('flatpak_open', { id })
+      },
+      // The system's own packages, fonts and KDE add-ons (debs.rs).
+      system: {
+        updates: () => invoke('system_updates'),
+        upgrade: () => invoke('system_upgrade'),
+        fonts: () => invoke('system_fonts'),
+        fontChange: (name, action) => invoke('system_font_change', { name, action }),
+        addons: () => invoke('system_addons'),
+        addonsOpen: (id) => invoke('system_addons_open', { id })
       }
     },
     // DotBase Pdev: only files the user picks can be read; LibreOffice converts Office ↔ PDF.

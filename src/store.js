@@ -12,7 +12,7 @@ const StoreView = (() => {
   const SA = () => window.dotbase && window.dotbase.store;
   const ic = (n) => C.icon(n);
   const esc = (s) => C.esc(s);
-  const Snaps = SnapApps({ T, ctx: () => C, api: () => SA() && SA().snap, progressBar: (k) => progressBar(k) });
+  const Linux = LinuxApps({ T, ctx: () => C, api: () => SA() && SA().flatpak && SA(), progressBar: (k) => progressBar(k), own: (f) => apps().filter(f).map(card) });
   const PLAT = {
     linux: { label: 'Computer', sub: 'Linux · .deb', icon: 'monitor' },
     tv: { label: 'Samsung TV', sub: 'Tizen · .wgt', icon: 'tv' },
@@ -84,7 +84,7 @@ const StoreView = (() => {
     T.loading = (async () => {
       try {
         T.settings = await SA().settings();
-        await Snaps.refresh();
+        await Linux.refresh();
         T.reg = await SA().registry();
         T.error = '';
         const repos = [...new Set(apps().flatMap((a) => plats(a).map((p) => p.repo)).filter(Boolean))];
@@ -109,6 +109,7 @@ const StoreView = (() => {
   }
   function pct(key) {
     const d = T.prog[key];
+    if (d && d.phase === 'percent') return d.percent;
     if (!d || d.phase !== 'download' || !d.total) return null;
     return Math.min(100, Math.round((d.done / d.total) * 100));
   }
@@ -116,7 +117,7 @@ const StoreView = (() => {
   function progText(key) {
     const d = T.prog[key], p = pct(key);
     if (d && d.phase === 'download') return `${T.busy[key] || 'Downloading…'} ${p != null ? p + '%' : ''} ${d.total ? '· ' + fmtMB(d.done) + ' / ' + fmtMB(d.total) : d.done ? '· ' + fmtMB(d.done) : ''}`;
-    return T.busy[key] || '';
+    return `${T.busy[key] || ''}${d && d.phase === 'percent' ? ` ${p}%` : ''}`;
   }
   function paintProgress(key) {
     if (!root) return;
@@ -246,31 +247,40 @@ const StoreView = (() => {
       const x = ainfo(a);
       if (tab === 'installed' && !x.installed) return false;
       if (tab === 'updates' && !x.update) return false;
-      if (tab.startsWith('c:') && a.category !== tab.slice(2)) return false;
-      if (tab.startsWith('p:') && !plats(a).some((p) => p.key === tab.slice(2))) return false;
       if (q && ![a.name, a.description, a.category, a.id].some((s) => String(s || '').toLowerCase().includes(q))) return false;
       return true;
     });
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function renderList(tab) {
-    const list = filtered(tab), snaps = Snaps.cards(tab), n = list.length + snaps.length;
-    const all = apps(), ups = all.filter((a) => ainfo(a).update).length + Snaps.updates().length, inst = all.filter((a) => ainfo(a).installed).length + Snaps.installed().length;
-    const ready = all.filter((a) => !ainfo(a).soon).length;
-    const title = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : tab.startsWith('c:') ? (cats().find((c) => 'c:' + c.id === tab) || { name: tab.slice(2) }).name
-      : tab.startsWith('p:') ? (PLAT[tab.slice(2)] || { label: tab.slice(2) }).label : 'All apps';
-    const hero = tab === 'all' && !C.query ? `<div class="st-hero">
-        <div class="st-hero-txt"><div class="eyebrow">DotBase Store</div><h1>Apps for your computer and your TV</h1>
-        <p>Install, update, remove. Files come straight from GitHub Releases.</p></div>
-        <div class="st-stats"><div><b>${all.length}</b><span>apps</span></div><div><b>${ready}</b><span>ready</span></div><div><b>${inst}</b><span>installed</span></div><div class="${ups ? 'hot' : ''}"><b>${ups}</b><span>${ups === 1 ? 'update' : 'updates'}</span></div></div>
-      </div>` : '';
+    const list = filtered(tab), linux = Linux.cards(tab), n = list.length + linux.length;
+    const ups = updateCount();
+    const title = { installed: 'Installed', updates: 'Updates', dotbase: 'DotBase' }[tab] || 'All apps';
+    const from = tab === 'updates' && Linux.supported() ? ' · from GitHub, Flathub, the Snap Store and your system' : '';
     const offline = T.reg && T.reg.offline ? `<div class="st-warn">${ic('cloud')}Offline: showing the last saved list (${esc(T.reg.offline)})</div>` : '';
     const empty = tab === 'updates' ? ['All up to date', 'New versions show up here.', 'check'] : tab === 'installed' ? ['Nothing installed', 'Install an app from the Store.', 'bag'] : ['No results', 'Try another search.', 'search'];
-    return `${hero}${offline}
-      <div class="page-head"><div><div class="eyebrow">Store</div><h1>${esc(title)}</h1><div class="sub">${plural(n, tab === 'all' && Snaps.searching() ? 'DotBase app' : 'app')}</div></div>
+    return `${tab === 'home' && !C.query ? hero() : ''}${offline}
+      <div class="page-head"><div><div class="eyebrow">Store</div><h1>${esc(title)}</h1><div class="sub">${plural(n, 'app')}${from}</div></div>
         <div class="btn-row">${tab === 'updates' && ups ? `<button class="btn primary" data-sv="update-all">${ic('refresh')}Update all</button>` : ''}<button class="btn" data-sv="refresh">${ic('refresh')}Refresh</button></div></div>
-      ${n ? `<div class="st-grid">${list.map(card).join('')}${snaps.join('')}</div>` : tab === 'all' && Snaps.searching() ? '' : `<div class="empty"><div class="big">${ic(empty[2])}</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}
-      ${tab === 'all' ? Snaps.results() : ''}`;
+      ${n ? `<div class="st-grid">${list.map(card).join('')}${linux.join('')}</div>` : `<div class="empty"><div class="big">${ic(empty[2])}</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
+  }
+  const updateCount = () => apps().filter((a) => ainfo(a).update).length + Linux.updates().length;
+  const installedCount = () => apps().filter((a) => ainfo(a).installed).length + Linux.installed().length;
+  function hero() {
+    const all = apps(), ups = updateCount(), ready = all.filter((a) => !ainfo(a).soon).length;
+    return `<div class="st-hero">
+        <div class="st-hero-txt"><div class="eyebrow">DotBase Store</div><h1>${Linux.supported() ? 'Every app for your computer' : 'Apps for your computer and your TV'}</h1>
+        <p>${Linux.supported() ? 'DotBase\'s own, plus Flatpak and Snap. Nothing to add first.' : 'Install, update, remove. Files come straight from GitHub Releases.'}</p></div>
+        <div class="st-stats"><div><b>${all.length}</b><span>DotBase apps</span></div>${Linux.supported() ? '' : `<div><b>${ready}</b><span>ready</span></div>`}<div><b>${installedCount()}</b><span>installed</span></div><div class="${ups ? 'hot' : ''}"><b>${ups}</b><span>${ups === 1 ? 'update' : 'updates'}</span></div></div>
+      </div>`;
+  }
+  function renderAbout() {
+    const src = ['DotBase', ...Linux.sources()];
+    return `<div class="page-head"><div><div class="eyebrow">Store</div><h1>About</h1></div></div>
+    <div class="st-set"><section class="st-box"><h3>${ic('bag')}DotBase Store${window.__dotbaseVersion ? ' ' + esc(window.__dotbaseVersion) : ''}</h3>
+      <p>${Linux.supported() ? 'One place for DotBase\'s own apps and the apps of the Linux world.' : 'DotBase\'s apps for your computer and your TV.'}</p>
+      <div class="st-note">${ic('download')}<span>DotBase apps come from GitHub Releases.${Linux.supported() ? ' Flatpak apps come from Flathub, snaps from the Snap Store, and fonts and system updates from your system\'s own packages.' : ''}</span></div>
+      <div class="st-note">${ic('check')}<span>Ready on this computer: ${esc(src.join(', '))}</span></div></section></div>`;
   }
   function platBox(app, p, i) {
     const key = `${app.id}:${p.key}`;
@@ -317,6 +327,7 @@ const StoreView = (() => {
     const tokenState = s.hasToken ? 'A token is saved.' : s.useGh && s.ghAvailable ? 'No token: using the GitHub CLI (gh) sign-in.' : 'No token: only public repos are visible.';
     return `<div class="page-head"><div><div class="eyebrow">Store</div><h1>Settings</h1></div></div>
     <div class="st-set">
+      ${Linux.settings()}
       <section class="st-box"><h3>${ic('lock')}GitHub access</h3>
         <p>Optional token for apps in private repos. It stays on this computer and is only sent to GitHub.</p>
         <div class="st-row"><input type="password" id="stToken" autocomplete="off" spellcheck="false" placeholder="${s.hasToken ? '•••••••• (saved)' : 'github_pat_… or ghp_…'}">
@@ -342,7 +353,7 @@ const StoreView = (() => {
 
   function render(tab, el, ctx) {
     C = ctx; root = el; listen();
-    if (tab !== T.lastTab) { T.detail = null; Snaps.close(); T.lastTab = tab; }
+    if (tab !== T.lastTab) { T.detail = null; Linux.close(); T.lastTab = tab; }
     if (!SA()) { el.innerHTML = `<div class="empty"><div class="big">${ic('bag')}</div><h3>The Store works in the desktop app</h3></div>`; return; }
     if (!T.loaded) {
       el.innerHTML = `<div class="st-wrap"><div class="st-loading"><div class="st-spin"></div>Loading the Store…</div></div>`;
@@ -350,10 +361,11 @@ const StoreView = (() => {
       return;
     }
     let html;
-    if (Snaps.isOpen()) html = Snaps.detail();
-    else if (tab === 'snaps') html = Snaps.page();
-    else if (T.error && !T.reg && !(['installed', 'updates'].includes(tab) && Snaps.installed().length)) html = `<div class="empty"><div class="big">${ic('cloud')}</div><h3>Couldn't load the app list</h3><p>${esc(T.error)}</p><button class="btn" data-sv="refresh">${ic('refresh')}Try again</button></div>`;
+    if (Linux.isOpen()) html = Linux.detail();
+    else if (Linux.isPage(tab)) html = Linux.page(tab, hero());
+    else if (T.error && !T.reg && !(['installed', 'updates'].includes(tab) && Linux.installed().length)) html = `<div class="empty"><div class="big">${ic('cloud')}</div><h3>Couldn't load the app list</h3><p>${esc(T.error)}</p><button class="btn" data-sv="refresh">${ic('refresh')}Try again</button></div>`;
     else if (tab === 'settings') html = renderSettings();
+    else if (tab === 'about') html = renderAbout();
     else if (T.detail && apps().find((a) => a.id === T.detail)) html = renderDetail(apps().find((a) => a.id === T.detail));
     else html = renderList(tab);
     el.innerHTML = `<div class="st-wrap">${html}</div>`;
@@ -361,7 +373,7 @@ const StoreView = (() => {
   }
 
   function bind(el) {
-    Snaps.bind(el);
+    Linux.bind(el);
     el.querySelectorAll('[data-open-app]').forEach((c) => c.onclick = (e) => {
       if (e.target.closest('button, a')) return;
       T.detail = c.dataset.openApp; rerender(); const m = document.getElementById('main'); if (m) m.scrollTop = 0;
@@ -378,8 +390,8 @@ const StoreView = (() => {
       try {
         if (v === 'back') { T.detail = null; rerender(); }
         else if (v === 'refresh') { T.loaded = false; T.tvLive = null; await load(true); rerender(); }
-        else if (v === 'update-all') { for (const a of apps()) for (const y of ainfo(a).ps) if (y.i.update) await act(a, y.p, 'update'); await Snaps.updateAll(); }
-        else if (v === 'goto-settings') { T.detail = null; C.setTab('settings'); }
+        else if (v === 'update-all') { for (const a of apps()) for (const y of ainfo(a).ps) if (y.i.update) await act(a, y.p, 'update'); await Linux.updateAll(); }
+        else if (v === 'goto-settings') { T.detail = null; Linux.close(); C.setTab('settings'); }
         else if (v === 'tv-scan') await tvScan();
         else if (v === 'token-save') { const t = val('stToken').trim(); if (!t) return C.toast('store', 'No token', 'Paste the token first.'); T.settings = await SA().setSettings({ token: t }); C.toast('store', 'Token saved', 'Refreshing the list…'); T.loaded = false; await load(true); rerender(); }
         else if (v === 'token-del') { T.settings = await SA().setSettings({ token: '' }); C.toast('store', 'Token deleted', ''); T.loaded = false; await load(true); rerender(); }
@@ -400,24 +412,17 @@ const StoreView = (() => {
   }
 
   // ---------- sidebar / home ----------
-  function tabs() {
-    return [['all', 'All', 'bag'], ...cats().map((c) => ['c:' + c.id, c.name, c.icon || 'layers']),
-      ['p:linux', 'Computer', 'monitor'], ['p:tv', 'TV', 'tv'], ...(Snaps.supported() ? [['snaps', 'Snap apps', 'globe']] : []),
-      ['installed', 'Installed', 'check'], ['updates', 'Updates', 'refresh'], ['settings', 'Settings', 'settings']];
+  function tabs(current) {
+    const more = Linux.tabs(current);
+    return [['home', 'Home', 'home'], ['installed', 'Installed', 'check'], ['updates', 'Updates', 'refresh'], ['settings', 'Settings', 'settings'], ['about', 'About', 'info'],
+      ...(more.length ? [['-'], ['dotbase', 'DotBase', 'bag'], ...more] : [])];
   }
   function counts() {
-    if (!T.loaded) return {};
-    const all = apps(), o = { all: all.length };
-    for (const c of cats()) o['c:' + c.id] = all.filter((a) => a.category === c.id).length;
-    o['p:linux'] = all.filter((a) => plats(a).some((p) => p.key === 'linux')).length;
-    o['p:tv'] = all.filter((a) => plats(a).some((p) => p.key === 'tv')).length;
-    o.installed = all.filter((a) => ainfo(a).installed).length + Snaps.installed().length || null;
-    o.updates = all.filter((a) => ainfo(a).update).length + Snaps.updates().length || null;
-    return o;
+    return T.loaded ? { dotbase: apps().length, installed: installedCount() || null, updates: updateCount() || null } : {};
   }
   function homeCount() {
     if (!T.loaded) return 'Apps for PC & TV';
-    const ups = apps().filter((a) => ainfo(a).update).length + Snaps.updates().length;
+    const ups = updateCount();
     return `${plural(apps().length, 'app')}${ups ? ` · ${plural(ups, 'update')}` : ''}`;
   }
   function sideFoot() {

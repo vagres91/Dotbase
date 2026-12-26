@@ -1,5 +1,10 @@
 // Lucide tarzı ikonlar (stroke = currentColor)
 const ICON_PATHS = {
+  person: '<circle cx="12" cy="4.5" r="1.8"/><path d="M5 9l7 1 7-1"/><path d="M12 10v5l-3 6M12 15l3 6"/>',
+  puzzle: '<path d="M14 7V5a2 2 0 1 0-4 0v2H5v5h2a2 2 0 1 1 0 4H5v5h5v-2a2 2 0 1 1 4 0v2h5v-5h-2a2 2 0 1 1 0-4h2V7Z"/>',
+  letter: '<path d="M4 20 12 4l8 16"/><path d="M7 14h10"/>',
+  apps: '<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/>',
+  dot: '<circle cx="12" cy="12" r="1.5"/>',
   fileText: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   sheet: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   rotate: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',

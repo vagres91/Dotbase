@@ -133,13 +133,29 @@ body[data-cat="store"] { --accent: var(--store); --accent-soft: rgba(226, 68, 15
 .sn-ic img { object-fit: contain; padding: 8px; }
 .sn-ok { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 5px; border-radius: 50%; background: var(--accent); color: var(--on-accent); vertical-align: -2px; }
 .sn-ok svg { width: 9px; height: 9px; }
-.sn-more { margin-top: 34px; }
-.sn-cats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
-.sn-cats button { height: 32px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 600; transition: color .12s, border-color .12s, background .12s; }
-.sn-cats button:hover { color: var(--text); border-color: var(--muted); }
-.sn-cats button.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.sn-part { margin-top: 32px; }
+.sn-hint { margin-top: 26px; }
+.sn-morebtn { display: flex; justify-content: center; margin-top: 24px; }
+.sn-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.sn-rows { display: grid; gap: 8px; }
+.sn-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.sn-row > div:nth-child(2) { flex: 1; min-width: 0; }
+.sn-row b { display: block; font-size: 14.5px; }
+.sn-row > div > span { font-size: 12.5px; color: var(--muted); }
+.sn-row .st-pbar { width: 220px; }
+.sn-aa { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.sn-aa svg { width: 17px; height: 17px; }
 .sn-shots { display: flex; gap: 12px; margin-top: 22px; overflow-x: auto; padding-bottom: 6px; }
 .sn-shots img { height: 220px; border-radius: 14px; border: 1px solid var(--line); flex: none; }
+
+/* side menu: line under the first part, groups under the open category */
+.side-sep { border: 0; border-top: 1px solid var(--line); margin: 8px 4px; flex: none; }
+.sidebar .tab { flex-shrink: 0; }
+.tab.has-sub::after { content: ''; margin-left: auto; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.tab.has-sub.active::before { display: none; }
+.tab.has-sub.open::after { transform: rotate(45deg); }
+.tab.sub { height: 32px; padding-left: 24px; font-size: 13px; }
+body[data-cat="store"] .tab[data-tab="updates"] .count { background: var(--accent); color: var(--on-accent); padding: 1px 7px; border-radius: 999px; font-weight: 700; }
 
 /* settings */
 .st-set { display: grid; gap: 16px; max-width: 760px; }

@@ -11,7 +11,7 @@ All your media in one app on your computer: music, movies and series, photos, co
 - **Star:** tonight's sky, Moon phases and when the space station flies over you.
 - **Link:** pages you save to read later, with a private Secret folder.
 - **Store:** install more DotBase apps on your computer or Samsung TV in one click.
-- **Snap apps:** on Linux the Store also finds, installs, updates and removes apps from the Snap Store (needs snapd; the Store can add it on Debian and Ubuntu).
+- **Linux apps:** on Linux the Store also has Flatpak apps (Flathub), snaps, fonts and system updates. Flatpak is set up with the first app you install; Snap turns on in the Store's settings.
 
 ## Get it
 Download the latest version from [Releases](../../releases/latest):

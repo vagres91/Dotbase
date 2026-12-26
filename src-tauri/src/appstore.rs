@@ -323,7 +323,7 @@ fn github_host(url: &str) -> bool {
         .map_or(false, |h| matches!(h, "api.github.com" | "raw.githubusercontent.com" | "github.com"))
 }
 
-fn agent(redirects: u32) -> ureq::Agent {
+pub(crate) fn agent(redirects: u32) -> ureq::Agent {
     ureq::AgentBuilder::new()
         .redirects(redirects)
         .timeout_connect(Duration::from_secs(15))
@@ -332,7 +332,7 @@ fn agent(redirects: u32) -> ureq::Agent {
         .build()
 }
 
-fn http_error(e: ureq::Error) -> String {
+pub(crate) fn http_error(e: ureq::Error) -> String {
     match e {
         ureq::Error::Status(code, _) => format!("HTTP {code}"),
         ureq::Error::Transport(t) => format!("Network error ({:?})", t.kind()),
@@ -350,7 +350,7 @@ fn get(url: &str, token: Option<&str>, accept: &str) -> Res<ureq::Response> {
     req.call().map_err(http_error)
 }
 
-fn read_bytes(resp: ureq::Response, limit: u64) -> Res<Vec<u8>> {
+pub(crate) fn read_bytes(resp: ureq::Response, limit: u64) -> Res<Vec<u8>> {
     let mut data = Vec::new();
     resp.into_reader().take(limit).read_to_end(&mut data).map_err(err)?;
     Ok(data)
