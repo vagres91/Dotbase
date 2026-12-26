@@ -49,7 +49,9 @@ const StoreView = (() => {
   function pinfo(app, p) {
     const rel = p.repo ? T.rel[p.repo] : null;
     const asset = rel && rel.ok ? (rel.assets || []).find((a) => glob(p.asset_pattern, a.name)) : null;
-    const latest = asset ? (rel.version || app.version || '') : null;
+    // One release can hold several apps (dotbase-store does), so a .deb's own name decides its version: name_1.2.3_amd64.deb
+    const named = asset && p.type === 'deb' ? (/_v?(\d[^_]*)_[^_]+\.deb$/i.exec(asset.name) || [])[1] : null;
+    const latest = asset ? (named || rel.version || app.version || '') : null;
     let installed = null;
     if (p.type === 'deb') installed = T.deb[p.package] || null;
     else if (p.type === 'wgt') {
