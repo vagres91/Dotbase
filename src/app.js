@@ -567,8 +567,8 @@ function mediaKey(k) {
 }
 function renderPlayer() {
   const t = P.queue[P.idx], el = $('#player');
-  // The iPhone is the one playing (DB Music app): the bar shows and controls it.
-  if (phoneActive() && (!t || audio().paused)) { renderPhoneBar(); return; }
+  // The iPhone or the TV is the one playing (DB Music): the bar shows and controls it.
+  if (activeRemote() && (!t || audio().paused)) { renderPhoneBar(); return; }
   el.classList.remove('phone');
   if (!t) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
@@ -614,35 +614,54 @@ function updatePlayerBar() {
   $('#pCur').textContent = fmtTime(a.currentTime);
   if (a.duration) $('#pDur').textContent = fmtTime(a.duration);
 }
-// ---------- iPhone as a second device (DB Music app, like Spotify Connect) ----------
-// The phone reports what it plays about once a second (phone-state). While it is the active
-// device the player bar follows it; its buttons and seek go back to the phone as commands.
+// ---------- iPhone and TV as other devices (DB Music, like Spotify Connect) ----------
+// They report what they play every second or two (phone-state, tv-state). While one of them is
+// the active device the player bar follows it; its buttons and seek go back to it as commands.
 const PH = { s: null, at: 0, lastPlaying: 0, deskPlayed: 0, key: '' };
-function phoneActive() {
-  return !!(PH.s && PH.s.active && Date.now() - PH.at < 6000 && PH.lastPlaying >= PH.deskPlayed);
+/** Every other device: { kind, o (its state: s, at, lastPlaying), name, ic, cmd(k) }. */
+function remotes() {
+  return [{ kind: 'phone', o: PH, name: (PH.s && PH.s.device) || 'iPhone', ic: 'phone', cmd: (k) => api.phoneCmd(k), ttl: 6000 }]
+    .concat(TV.list.map(t => ({ kind: 'tv', o: t, name: t.name || 'TV', ic: 'tvset', cmd: (k) => api.tvCmd(t.id, k), ttl: 8000 })));
+}
+/** The device the bar follows: one that is on and has played since the computer last did; the latest wins. */
+function activeRemote() {
+  let best = null;
+  for (const r of remotes()) {
+    const o = r.o;
+    if (!o.s || !o.s.active || Date.now() - o.at > r.ttl || (o.lastPlaying || 0) < PH.deskPlayed) continue;
+    if (!best || (o.lastPlaying || 0) > (best.o.lastPlaying || 0)) best = r;
+  }
+  return best;
+}
+function phoneActive() { const r = activeRemote(); return !!r && r.kind === 'phone'; }
+/** A device reported: repaint the bar when it is (or stops being) the one the bar follows. */
+function remoteChanged(o, s, was) {
+  if (s.active && s.playing) o.lastPlaying = Date.now();
+  const key = [s.id || 'phone', s.title, s.artist, s.playing, s.pcId].join('|');
+  const now = activeRemote();
+  if (now) {
+    if (now !== was && (!was || now.o !== was.o) || key !== PH.key || !document.querySelector('#player.phone')) renderPlayer(); else updatePhoneBar();
+  } else if (was) renderPlayer();
+  if (now && now.o === o) PH.key = key;
 }
 function onPhoneState(s) {
-  const was = phoneActive();
+  const was = activeRemote();
   PH.s = s; PH.at = Date.now();
-  if (s.active && s.playing) PH.lastPlaying = Date.now();
-  const key = [s.title, s.artist, s.playing, s.pcId].join('|');
-  if (phoneActive()) {
-    if (!was || key !== PH.key || !document.querySelector('#player.phone')) renderPlayer(); else updatePhoneBar();
-  } else if (was) renderPlayer();
-  PH.key = key;
+  remoteChanged(PH, s, was);
 }
-// Music started on the computer: it becomes the active device and the phone follows along.
+// Music started on the computer: it becomes the active device; the phone follows along, a TV pauses.
 function phoneOnDesktopPlay() {
   PH.deskPlayed = Date.now();
   if (PH.s && PH.s.active && Date.now() - PH.at < 6000 && api.phoneCmd) api.phoneCmd('follow');
+  for (const t of TV.list) if (tvSeen(t) && t.s.playing && api.tvCmd) { api.tvCmd(t.id, 'pause'); t.s = { ...t.s, playing: false }; }
 }
-function phonePos() {
-  const s = PH.s; if (!s) return 0;
-  const p = (+s.position || 0) + (s.playing ? (Date.now() - PH.at) / 1000 : 0);
+function remotePos(r) {
+  const s = r && r.o.s; if (!s) return 0;
+  const p = (+s.position || 0) + (s.playing ? (Date.now() - r.o.at) / 1000 : 0);
   return s.duration ? Math.min(p, s.duration) : p;
 }
-function phoneTrack() {
-  const id = PH.s && PH.s.pcId; if (!id) return null;
+function remoteTrack(r) {
+  const id = r && r.o.s && r.o.s.pcId; if (!id) return null;
   try {
     const b = id.replace(/-/g, '+').replace(/_/g, '/');
     const bin = atob(b + '='.repeat((4 - b.length % 4) % 4));
@@ -650,37 +669,37 @@ function phoneTrack() {
   } catch (e) { return null; }
 }
 function renderPhoneBar() {
-  const s = PH.s, el = $('#player'); if (!s) return;
-  const t = phoneTrack();
+  const r = activeRemote(), el = $('#player'); if (!r) return;
+  const s = r.o.s, t = remoteTrack(r), name = r.name;
   el.classList.remove('hidden'); el.classList.add('phone');
   el.innerHTML = `
-    <div class="np"><div class="c">${t ? art(t) : `<div style="display:grid;place-items:center;width:100%;height:100%;color:var(--music)">${icon('phone')}</div>`}</div><div class="meta"><b>${esc(s.title || 'iPhone')}</b><span style="color:var(--music);display:flex;align-items:center;gap:5px">${icon('phone')}${esc(s.device || 'iPhone')}${s.artist ? ' · ' + esc(s.artist) : ''}</span></div></div>
+    <div class="np"><div class="c">${t ? art(t) : `<div style="display:grid;place-items:center;width:100%;height:100%;color:var(--music)">${icon(r.ic)}</div>`}</div><div class="meta"><b>${esc(s.title || name)}</b><span style="color:var(--music);display:flex;align-items:center;gap:5px">${icon(r.ic)}${esc(name)}${s.artist ? ' · ' + esc(s.artist) : ''}</span></div></div>
     <div class="ctl"><div class="btns">
       <button data-ph="prev" title="Previous">${icon('prev')}</button>
       <button class="pp" data-ph="toggle">${icon(s.playing ? 'pause' : 'play')}</button>
       <button data-ph="next" title="Next">${icon('next')}</button></div>
       <div class="bar"><span id="pCur">0:00</span><input type="range" id="pSeek" min="0" max="1000" value="0"><span id="pDur">${fmtTime(s.duration || 0)}</span></div></div>
-    <div class="vol"><button class="exp on" data-ph="devices" title="Devices">${icon('phone')}</button><button class="btn" data-ph="here" title="Continue on this computer from the same second">${icon('monitor')}Play here</button></div>`;
+    <div class="vol"><button class="exp on" data-ph="devices" title="Devices · playing on ${esc(name)}">${icon(r.ic)}</button><button class="btn" data-ph="here" title="Continue on this computer from the same second">${icon('monitor')}Play here</button></div>`;
   el.querySelectorAll('[data-ph]').forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     const k = b.dataset.ph;
     if (k === 'devices') { openDevicesModal(); return; }
-    if (k === 'here') { api.phoneCmd('handoff'); toast('music', 'iPhone', 'Moving the music to this computer…'); return; }
-    if (k === 'toggle') { PH.s = { ...PH.s, position: phonePos(), playing: !PH.s.playing }; PH.at = Date.now(); if (PH.s.playing) PH.lastPlaying = Date.now(); renderPhoneBar(); }
-    api.phoneCmd(k);
+    if (k === 'here') { r.cmd('handoff'); toast('music', name, 'Moving the music to this computer…'); return; }
+    if (k === 'toggle') { r.o.s = { ...s, position: remotePos(r), playing: !s.playing }; r.o.at = Date.now(); if (r.o.s.playing) r.o.lastPlaying = Date.now(); renderPhoneBar(); }
+    r.cmd(k);
   });
   const seek = el.querySelector('#pSeek');
   seek.onchange = () => {
-    const d = +PH.s.duration || 0; if (!d) return;
+    const d = +r.o.s.duration || 0; if (!d) return;
     const t2 = seek.value / 1000 * d;
-    PH.s = { ...PH.s, position: t2 }; PH.at = Date.now();
-    api.phoneCmd('seek:' + t2.toFixed(1));
+    r.o.s = { ...r.o.s, position: t2 }; r.o.at = Date.now();
+    r.cmd('seek:' + t2.toFixed(1));
   };
   updatePhoneBar();
 }
 function updatePhoneBar() {
-  const s = PH.s, seek = document.querySelector('#pSeek'); if (!s || !seek) return;
-  const d = +s.duration || 0, p = phonePos(), f = d ? p / d : 0;
+  const r = activeRemote(), seek = document.querySelector('#pSeek'); if (!r || !seek) return;
+  const s = r.o.s, d = +s.duration || 0, p = remotePos(r), f = d ? p / d : 0;
   if (document.activeElement !== seek) seek.value = Math.round(f * 1000);
   seek.style.setProperty('--p', (f * 100) + '%');
   document.querySelector('#pCur').textContent = fmtTime(p);
@@ -688,7 +707,7 @@ function updatePhoneBar() {
 }
 setInterval(() => {
   if (!document.querySelector('#player.phone')) return;
-  if (!phoneActive()) renderPlayer(); else updatePhoneBar();
+  if (!activeRemote()) renderPlayer(); else updatePhoneBar();
 }, 500);
 
 // ---------- TVs as devices (DB Music on the TV) ----------
@@ -703,8 +722,9 @@ function onTvState(s) {
     TV.list = TV.list.filter(x => x.name !== s.name || tvSeen(x)).slice(-5);
     TV.list.push(t = { id: s.id });
   }
-  const changed = t.name !== s.name;
+  const changed = t.name !== s.name, was = activeRemote();
   t.name = s.name || 'TV'; t.s = s; t.at = Date.now();
+  remoteChanged(t, s, was);
   if (changed) try { localStorage.setItem('db.tvs', JSON.stringify(TV.list.map(x => ({ id: x.id, name: x.name })))); } catch {}
 }
 
@@ -778,10 +798,10 @@ function openDevicesModal() {
         if (cmd === 'next') nextTrack(); if (cmd === 'prev') prevTrack();
       } else if (who.startsWith('tv/')) {
         const v = TV.list.find(x => x.id === who.slice(3));
-        if (cmd === 'toggle' && v && v.s) v.s = { ...v.s, playing: !v.s.playing };
+        if (cmd === 'toggle' && v && v.s) { const r = remotes().find(x => x.o === v); v.s = { ...v.s, position: remotePos(r), playing: !v.s.playing }; v.at = Date.now(); if (v.s.playing) v.lastPlaying = Date.now(); }
         api.tvCmd(who.slice(3), cmd);
       } else {
-        if (cmd === 'toggle' && PH.s) { PH.s = { ...PH.s, position: phonePos(), playing: !PH.s.playing }; PH.at = Date.now(); }
+        if (cmd === 'toggle' && PH.s) { PH.s = { ...PH.s, position: remotePos(remotes()[0]), playing: !PH.s.playing }; PH.at = Date.now(); }
         api.phoneCmd(cmd);
       }
       setTimeout(paint, 150);
