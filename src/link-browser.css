@@ -28,4 +28,5 @@ select { height: 34px; max-width: 150px; margin: 0 2px 0 6px; padding: 0 10px; b
 .save svg { width: 16px; height: 16px; }
 .save.done { background: #22c58b; }
 .save:disabled { cursor: default; }
+.tb .wbs { margin-left: 6px; }
 @media (max-width: 760px) { select, #saveTx, .priv b { display: none; } }

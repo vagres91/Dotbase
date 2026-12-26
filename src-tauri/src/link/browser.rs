@@ -138,6 +138,7 @@ pub fn link_open_browser(app: AppHandle, url: String) -> Result<(), String> {
         .title(format!("DotBase Link · {}", host_of(&url)))
         .inner_size(w, h)
         .min_inner_size(520.0, 360.0)
+        .decorations(false)
         .build()
         .map_err(|e| e.to_string())?;
 

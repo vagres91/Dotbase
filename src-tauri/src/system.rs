@@ -92,8 +92,38 @@ fn desktop_text(exe: &Path, key: &str, name: &str, comment: &str) -> String {
     // Pdev opens documents: the file manager passes the files (%F) and lists it under "Open with".
     let (files, extra) = if key == "pdev" { (" %F", PDEV_MIME) } else { ("", "") };
     format!(
-        "[Desktop Entry]\nType=Application\nName={name}\nComment={comment}\nExec=\"{exe}\" --app {key}{files}\nIcon=dotbase\nTerminal=false\nCategories=AudioVideo;\nStartupWMClass=dotbase\n{extra}"
+        "[Desktop Entry]\nType=Application\nName={name}\nComment={comment}\nExec=\"{exe}\" --app {key}{files}\nIcon=dotbase\nTerminal=false\nCategories=AudioVideo;\nStartupWMClass=dotbase-{key}\n{extra}"
     )
+}
+
+/// Each separate app has its own window class (dotbase-music, …), so the dock shows its
+/// icon on its windows and DotBase's own logo on DotBase. Launchers written before this
+/// all said `StartupWMClass=dotbase`, and the dock then gave DotBase one of their icons.
+#[cfg(target_os = "linux")]
+pub fn fix_launcher_classes() {
+    let Some(home) = crate::util::home() else { return };
+    let dir = home.join(".local/share/applications");
+    for (key, _, _) in APPS {
+        let path = dir.join(format!("dotbase-{key}.desktop"));
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        if !text.lines().any(|l| l.trim() == "StartupWMClass=dotbase") {
+            continue;
+        }
+        let fixed: Vec<String> = text
+            .lines()
+            .map(|l| if l.trim() == "StartupWMClass=dotbase" { format!("StartupWMClass=dotbase-{key}") } else { l.to_string() })
+            .collect();
+        let _ = fs::write(&path, fixed.join("\n") + "\n");
+    }
+}
+
+/// The window class for a mode: "dotbase" for the whole of DotBase, "dotbase-<app>" otherwise.
+pub fn window_class(mode: &str) -> String {
+    match mode {
+        "all" => "dotbase".into(),
+        "photos" => "dotbase-media".into(),
+        m => format!("dotbase-{m}"),
+    }
 }
 
 pub fn create_shortcuts() -> Res<String> {

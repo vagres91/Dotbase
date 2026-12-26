@@ -70,6 +70,34 @@ pub(crate) fn use_root(app: &AppHandle) -> Res<()> {
     Ok(())
 }
 
+/// DotBase draws its own title bar (winbar.js). gtk-nocsd, preloaded on some KDE desktops,
+/// would make the desktop add its own as well, so DotBase starts itself again without it.
+/// Then the separate apps get their own window class, so the dock keeps their icons apart.
+#[cfg(target_os = "linux")]
+fn linux_window_setup() {
+    if let Some(pre) = std::env::var_os("LD_PRELOAD") {
+        let pre = pre.to_string_lossy().into_owned();
+        if pre.contains("nocsd") {
+            let rest: Vec<&str> = pre.split([' ', ':']).filter(|p| !p.is_empty() && !p.contains("nocsd")).collect();
+            if let Ok(exe) = std::env::current_exe() {
+                use std::os::unix::process::CommandExt;
+                let mut c = std::process::Command::new(exe);
+                c.args(std::env::args_os().skip(1)).env_remove("GTK_CSD");
+                if rest.is_empty() {
+                    c.env_remove("LD_PRELOAD");
+                } else {
+                    c.env("LD_PRELOAD", rest.join(":"));
+                }
+                let e = c.exec(); // only returns if it failed
+                eprintln!("dotbase: could not restart without gtk-nocsd: {e}");
+            }
+        }
+    }
+    let class = system::window_class(requested_mode());
+    gtk::glib::set_prgname(Some(class.as_str()));
+    system::fix_launcher_classes();
+}
+
 /// `dotbase --app music` (or `DOTBASE_APP=music`) opens only that part of DotBase.
 /// Valid: music, tv, edu, media, star, link, iptv, store, pdev. Anything else opens the whole of DotBase.
 fn requested_mode() -> &'static str {
@@ -143,6 +171,8 @@ fn build_core(app: &AppHandle) -> Result<Core, Box<dyn std::error::Error>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_window_setup();
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_opener::init());

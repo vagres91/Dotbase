@@ -1,6 +1,6 @@
 [package]
 name = "dotbase"
-version = "4.0.3"
+version = "4.0.4"
 description = "DotBase"
 authors = ["Alchemia Development"]
 edition = "2021"
@@ -45,3 +45,4 @@ tauri-plugin-opener = "2"
 # IPTV: make sure Media Source Extensions (used by hls.js) are on in WebKitGTK.
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3"
+gtk = "0.19"
