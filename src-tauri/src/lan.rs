@@ -125,11 +125,12 @@ impl Lan {
         })?;
         listener.set_nonblocking(true).map_err(err)?;
         let flag = Arc::new(AtomicBool::new(false));
+        let app_dir = app.path().app_data_dir().ok();
         let shared = Arc::new(Shared {
             app,
             pin,
             port,
-            sessions: Mutex::new(HashMap::new()),
+            sessions: Mutex::new(load_sessions(&app_dir)),
             failures: Mutex::new(HashMap::new()),
         });
         let stop = Arc::clone(&flag);
@@ -297,6 +298,63 @@ fn send_json(out: &mut TcpStream, value: &Value) -> io::Result<()> {
     send(out, "200 OK", "application/json", value.to_string().as_bytes(), "")
 }
 
+/* Account sessions (the TV, a phone signed in with the profile password) are kept on disk, so
+ * DotBase restarting does not sign the TV out. Each stays tied to the password hash it was
+ * made with, so changing the password still ends them. PIN sessions stay in memory only. */
+const SESSIONS_FILE: &str = "lan-sessions.json";
+const SESSIONS_MAX: usize = 64;
+
+fn load_sessions(dir: &Option<PathBuf>) -> HashMap<String, String> {
+    let Some(file) = dir.as_ref().map(|d| d.join(SESSIONS_FILE)) else { return HashMap::new() };
+    std::fs::read(file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<(String, String)>>(&b).ok())
+        .map(|v| v.into_iter().filter(|(t, h)| !t.is_empty() && !h.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// Newest last: when there are too many, the oldest go first.
+fn save_sessions(app: &AppHandle, set: &HashMap<String, String>) {
+    let Ok(dir) = app.path().app_data_dir() else { return };
+    let file = dir.join(SESSIONS_FILE);
+    let mut list: Vec<(String, String)> = std::fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<(String, String)>>(&b).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(t, _)| set.get(t).map(|h| !h.is_empty()).unwrap_or(false))
+        .collect();
+    for (t, h) in set {
+        if !h.is_empty() && !list.iter().any(|(x, _)| x == t) {
+            list.push((t.clone(), h.clone()));
+        }
+    }
+    if list.len() > SESSIONS_MAX {
+        list.drain(..list.len() - SESSIONS_MAX);
+    }
+    let _ = write_private(&file, &serde_json::to_vec(&list).unwrap_or_default());
+}
+
+/// Like util::write_atomic, but only this user can read the file (it holds sign-in tokens).
+fn write_private(path: &std::path::Path, data: &[u8]) -> Res<()> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(err)?;
+    }
+    let tmp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&tmp).map_err(err)?;
+    f.write_all(data).map_err(err)?;
+    f.sync_all().map_err(err)?;
+    std::fs::rename(&tmp, path).map_err(err)
+}
+
 fn session_of(cookie: &str) -> Option<&str> {
     cookie
         .split(';')
@@ -346,6 +404,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
         }
         if let Ok(mut s) = shared.sessions.lock() {
             s.insert(token.clone(), hash);
+            save_sessions(&shared.app, &s);
         }
         let _ = shared.app.emit("tv-paired", json!({ "ip": addr.ip().to_string() }));
         return send_json(&mut out, &json!({ "ok": true, "token": token, "account": account, "name": host_name(),
@@ -447,6 +506,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
         ("POST", "/api/logout") => {
             if let (Some(s), Ok(mut set)) = (session_of(&req.cookie), shared.sessions.lock()) {
                 set.remove(s);
+                save_sessions(&shared.app, &set);
             }
             send(&mut out, "200 OK", "application/json", b"{}", "Set-Cookie: dbs=; Max-Age=0; Path=/\r\n")
         }
@@ -876,6 +936,7 @@ fn login(out: &mut TcpStream, addr: SocketAddr, shared: &Shared, body: &[u8]) ->
     }
     if let Ok(mut s) = shared.sessions.lock() {
         s.insert(token.clone(), account_hash);
+        save_sessions(&shared.app, &s);
     }
     let cookie = format!("Set-Cookie: dbs={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000\r\n");
     // Only the TV app asks for the token in the body; the browser page keeps the HttpOnly cookie.
