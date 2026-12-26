@@ -1,6 +1,7 @@
 //! DotBase Store — apps are listed in a registry (`registry/apps.json` in the public
 //! vagres91/dotbase-store repo); their files come from the latest GitHub Release of each app's repo.
 //! Linux packages (.deb) install through pkexec + apt (the system asks for the password);
+//! Windows programs (.exe) are copied to the user's own Programs folder with a Start menu shortcut;
 //! TV apps (.wgt) go to a Samsung TV over Wi-Fi with Tizen's `sdb` / `tizen` tools.
 //!
 //! The optional GitHub token (for private repos) stays in this computer's app data, in a file only
@@ -445,7 +446,7 @@ pub fn latest_release(repo: &str, token: Option<&str>) -> Value {
             })
         }
         // 404 = no such repo, no release yet, or a private repo this token cannot see.
-        Err(ureq::Error::Status(404, _)) => json!({ "ok": false, "reason": "none" }),
+        Err(ureq::Error::Status(404, _)) => json!({ "ok": false, "reason": "hidden" }),
         Err(ureq::Error::Status(401, _)) => json!({ "ok": false, "reason": "auth" }),
         Err(ureq::Error::Status(403, _)) | Err(ureq::Error::Status(429, _)) => json!({ "ok": false, "reason": "limit" }),
         Err(e) => json!({ "ok": false, "reason": "network", "error": http_error(e) }),
@@ -590,6 +591,83 @@ fn package_program(pkg: &str, program: &str) -> Option<PathBuf> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Windows programs (a single .exe, no installer)
+
+fn valid_program(p: &str) -> bool {
+    !p.is_empty() && p.len() <= 60 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// %LOCALAPPDATA%\Programs: where Windows keeps programs of one user (no administrator needed).
+fn programs_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(|d| PathBuf::from(d).join("Programs"))
+}
+
+fn exe_in(programs: &Path, program: &str) -> PathBuf {
+    programs.join(program).join(format!("{program}.exe"))
+}
+
+/// Where the Store put this Windows program, if it is there.
+pub fn installed_exe(program: &str) -> Option<PathBuf> {
+    if !valid_program(program) {
+        return None;
+    }
+    programs_dir().map(|d| exe_in(&d, program)).filter(|p| p.is_file())
+}
+
+/// Copies the download into place. Windows can't overwrite a program that is running, but it can
+/// rename it: the old file steps aside, and comes back if the new one can't take its place.
+fn place_exe(programs: &Path, program: &str, file: &Path) -> Res<PathBuf> {
+    let mut magic = [0u8; 2];
+    fs::File::open(file).and_then(|mut f| f.read_exact(&mut magic)).map_err(err)?;
+    if &magic != b"MZ" {
+        return Err("The downloaded file is not a Windows program".into());
+    }
+    let dest = exe_in(programs, program);
+    let dir = dest.parent().ok_or("Folder not found")?;
+    fs::create_dir_all(dir).map_err(err)?;
+    // Old files from earlier updates; one that still runs stays until next time.
+    for e in fs::read_dir(dir).map_err(err)?.flatten() {
+        if e.path().extension().map_or(false, |x| x == "old" || x == "new") {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+    let new = dir.join(format!("{program}.new"));
+    fs::copy(file, &new).map_err(err)?;
+    let old = dir.join(format!("{program}-{}.old", crate::util::now_ms()));
+    let had = dest.is_file();
+    if had {
+        fs::rename(&dest, &old).map_err(err)?;
+    }
+    if let Err(e) = fs::rename(&new, &dest) {
+        if had {
+            let _ = fs::rename(&old, &dest);
+        }
+        return Err(err(e));
+    }
+    let _ = fs::remove_file(&old);
+    Ok(dest)
+}
+
+fn start_menu_link(program: &str) -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA").filter(|v| !v.is_empty())?;
+    Some(PathBuf::from(base).join("Microsoft").join("Windows").join("Start Menu").join("Programs").join(format!("{program}.lnk")))
+}
+
+/// Paths go in as environment variables, so nothing in them can be read as PowerShell code.
+fn make_shortcut(exe: &Path, link: &Path) -> Res<()> {
+    let script = "$ErrorActionPreference='Stop'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:DB_LINK); \
+                  $s.TargetPath=$env:DB_EXE; $s.WorkingDirectory=(Split-Path $env:DB_EXE); $s.Save()";
+    let (ok, out) = run_timeout(
+        crate::util::cmd("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DB_LINK", link)
+            .env("DB_EXE", exe),
+        30,
+    )?;
+    if ok { Ok(()) } else { Err(tail(&out, 4)) }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Samsung TV (Tizen)
 
 fn sdb_connect(sdb: &Path, ip: &str) -> Res<Value> {
@@ -680,6 +758,7 @@ pub fn store_settings(app: AppHandle) -> Value {
     let own = s["token"].as_str().map_or(false, |t| !t.trim().is_empty());
     let use_gh = s["useGh"].as_bool() != Some(false);
     json!({
+        "os": std::env::consts::OS,
         "registryUrl": s["registryUrl"].as_str().unwrap_or(""),
         "defaultRegistry": DEFAULT_REGISTRY,
         "tvIp": s["tvIp"].as_str().unwrap_or(""),
@@ -815,6 +894,83 @@ pub async fn store_install_deb(app: AppHandle, id: String, key: String, path: St
     .await
 }
 
+/// Installed Windows programs of the Store: app id → version.
+#[tauri::command]
+pub fn store_exe_versions(app: AppHandle) -> Value {
+    let apps = app.state::<AppStore>().settings()["winApps"].clone();
+    let found: Map<String, Value> = apps
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, a)| a["program"].as_str().and_then(installed_exe).is_some())
+        .map(|(id, a)| (id.clone(), a["version"].clone()))
+        .collect();
+    Value::Object(found)
+}
+
+#[tauri::command]
+pub async fn store_install_exe(app: AppHandle, id: String, key: String, path: String, program: String, version: String) -> Res<()> {
+    blocking(move || {
+        if !cfg!(windows) {
+            return Err("This app is for Windows".into());
+        }
+        if !valid_program(&program) {
+            return Err("Invalid program name".into());
+        }
+        let st = app.state::<AppStore>();
+        let file = st.checked_download(&path, "exe")?;
+        let _ = app.emit("store-progress", json!({ "id": id, "key": key, "phase": "install" }));
+        let exe = place_exe(&programs_dir().ok_or("Programs folder not found")?, &program, &file)?;
+        st.update_settings(|s| {
+            let apps = s.entry("winApps").or_insert_with(|| json!({}));
+            if !apps.is_object() {
+                *apps = json!({});
+            }
+            apps[&id] = json!({ "program": program, "version": version });
+        })?;
+        // The program works without its shortcut, so a failure here doesn't undo the install.
+        if let Some(link) = start_menu_link(&program) {
+            if let Err(e) = make_shortcut(&exe, &link) {
+                eprintln!("store: Start menu shortcut: {e}");
+            }
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn store_remove_exe(app: AppHandle, id: String, program: String) -> Res<()> {
+    blocking(move || {
+        if let Some(exe) = installed_exe(&program) {
+            fs::remove_file(&exe).map_err(|e| format!("Couldn't remove {program}. Close it first if it is open. ({e})"))?;
+            if let Some(dir) = exe.parent() {
+                for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+                    if e.path().extension().map_or(false, |x| x == "old" || x == "new") {
+                        let _ = fs::remove_file(e.path());
+                    }
+                }
+                let _ = fs::remove_dir(dir); // only when empty
+            }
+            if let Some(link) = start_menu_link(&program) {
+                let _ = fs::remove_file(link);
+            }
+        }
+        app.state::<AppStore>().update_settings(|s| {
+            if let Some(apps) = s.get_mut("winApps").and_then(Value::as_object_mut) {
+                apps.remove(&id);
+            }
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn store_launch_exe(program: String) -> Res<()> {
+    let exe = installed_exe(&program).ok_or_else(|| format!("{program} is not installed"))?;
+    crate::util::cmd(exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)
+}
+
 #[tauri::command]
 pub async fn store_remove_deb(pkg: String) -> Res<()> {
     blocking(move || {
@@ -850,7 +1006,7 @@ pub fn store_launch(pkg: String, cmd: Vec<String>) -> Res<()> {
 pub async fn store_reveal(app: AppHandle, path: String) -> Res<()> {
     blocking(move || {
         let st = app.state::<AppStore>();
-        let file = st.checked_download(&path, "deb").or_else(|_| st.checked_download(&path, "wgt"))?;
+        let file = st.checked_download(&path, "deb").or_else(|_| st.checked_download(&path, "exe")).or_else(|_| st.checked_download(&path, "wgt"))?;
         crate::system::reveal(&file)
     })
     .await
@@ -991,6 +1147,26 @@ mod tests {
         assert!(glob("DBMusic*.wgt", "DBMusic-1.0.0.wgt"));
         assert!(glob("?B*", "DB"));
         assert!(!glob("*.wgt", "x.wgt.part"));
+    }
+
+    #[test]
+    fn windows_programs() {
+        assert!(valid_program("Surf"));
+        assert!(!valid_program("..") && !valid_program("a/b") && !valid_program("a\\b") && !valid_program(""));
+        assert!(glob("Surf_*_x64.exe", "Surf_0.2.1_x64.exe"));
+        let tmp = std::env::temp_dir().join(format!("dotbase-exe-{}", crate::util::random_hex(6).unwrap()));
+        fs::create_dir_all(&tmp).unwrap();
+        let dl = tmp.join("dl.exe");
+        for body in ["MZ one", "MZ two"] {
+            fs::write(&dl, body).unwrap();
+            let exe = place_exe(&tmp, "Surf", &dl).unwrap();
+            assert_eq!(fs::read_to_string(&exe).unwrap(), body);
+            assert_eq!(fs::read_dir(exe.parent().unwrap()).unwrap().count(), 1);
+        }
+        fs::write(&dl, "<html>").unwrap();
+        assert!(place_exe(&tmp, "Surf", &dl).is_err());
+        assert_eq!(fs::read_to_string(exe_in(&tmp, "Surf")).unwrap(), "MZ two");
+        fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]

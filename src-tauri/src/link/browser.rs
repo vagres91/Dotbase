@@ -93,6 +93,12 @@ pub fn link_open_private(app: AppHandle, url: String) -> Result<String, String> 
 
 /// Where Surf is installed, if it is.
 fn surf_program() -> Option<PathBuf> {
+    // On Windows the DotBase Store keeps it in the user's Programs folder.
+    if cfg!(windows) {
+        if let Some(p) = crate::appstore::installed_exe("Surf") {
+            return Some(p);
+        }
+    }
     let name = if cfg!(windows) { "db-surf.exe" } else { "db-surf" };
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)

@@ -132,7 +132,7 @@
       listText: (id) => invoke('iptv_list_text', { id }),
       external: (url, title) => invoke('iptv_external', { url, title })
     },
-    // DotBase Store: registry + GitHub Releases, .deb via pkexec, .wgt to the TV via sdb / tizen.
+    // DotBase Store: registry + GitHub Releases, .deb via pkexec, .exe on Windows, .wgt to the TV via sdb / tizen.
     store: {
       settings: () => invoke('store_settings'),
       setSettings: (patch) => invoke('store_set_settings', { patch }),
@@ -142,6 +142,10 @@
       download: (id, key, name, api, direct) => invoke('store_download', { id, key, name, api, direct }),
       installDeb: (id, key, path) => invoke('store_install_deb', { id, key, path }),
       removeDeb: (pkg) => invoke('store_remove_deb', { pkg }),
+      exeVersions: () => invoke('store_exe_versions'),
+      installExe: (id, key, path, program, version) => invoke('store_install_exe', { id, key, path, program, version }),
+      removeExe: (id, program) => invoke('store_remove_exe', { id, program }),
+      launchExe: (program) => invoke('store_launch_exe', { program }),
       launch: (pkg, cmd) => invoke('store_launch', { pkg, cmd }),
       reveal: (path) => invoke('store_reveal', { path }),
       tvConnect: (ip) => invoke('store_tv_connect', { ip }),

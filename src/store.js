@@ -3,7 +3,7 @@
 // GitHub Release of each app's repo. Adding an app = adding it to apps.json, nothing here changes.
 const StoreView = (() => {
   const T = {
-    reg: null, rel: {}, deb: {}, tvRec: {}, tvLive: null, settings: null,
+    reg: null, rel: {}, deb: {}, exe: {}, tvRec: {}, tvLive: null, settings: null,
     loaded: false, loading: null, error: '',
     busy: {}, prog: {}, err: {}, files: {},
     detail: null, lastTab: null, tvMsg: '', tvOk: null,
@@ -14,10 +14,12 @@ const StoreView = (() => {
   const esc = (s) => C.esc(s);
   const PLAT = {
     linux: { label: 'Computer', sub: 'Linux · .deb', icon: 'monitor' },
+    windows: { label: 'Computer', sub: 'Windows · .exe', icon: 'monitor' },
     tv: { label: 'Samsung TV', sub: 'Tizen · .wgt', icon: 'tv' },
   };
   const REASON = {
     none: 'No release yet.',
+    hidden: 'No release found. If the repo is private, add a GitHub token in Settings.',
     auth: 'The GitHub token is not valid.',
     limit: 'GitHub rate limit reached, or no access. You can add a token in Settings.',
     network: 'Can\'t reach GitHub.',
@@ -27,7 +29,14 @@ const StoreView = (() => {
 
   // ---------- data ----------
   const apps = () => ((T.reg && T.reg.apps) || []).filter((a) => a && a.id && a.name);
-  const plats = (a) => Object.entries(a.platforms || {}).filter(([, p]) => p && p.type).map(([key, p]) => ({ key, ...p }));
+  // Computer apps: on Windows the .exe, on Linux the .deb. The other system's file shows only when it is the only one.
+  const PC = ['linux', 'windows'];
+  const isPC = (p) => PC.includes(p.key);
+  const plats = (a) => {
+    const all = Object.entries(a.platforms || {}).filter(([, p]) => p && p.type).map(([key, p]) => ({ key, ...p }));
+    const mine = T.settings && T.settings.os === 'windows' ? 'windows' : 'linux';
+    return all.some((p) => p.key === mine) ? all.filter((p) => !isPC(p) || p.key === mine) : all;
+  };
   const cats = () => {
     const known = (T.reg && T.reg.categories) || [];
     const used = [...new Set(apps().map((a) => a.category).filter(Boolean))];
@@ -51,6 +60,7 @@ const StoreView = (() => {
     const latest = asset ? (rel.version || app.version || '') : null;
     let installed = null;
     if (p.type === 'deb') installed = T.deb[p.package] || null;
+    else if (p.type === 'exe') installed = T.exe[app.id] || null;
     else if (p.type === 'wgt') {
       installed = T.tvRec[app.id] || null;
       if (T.tvLive && p.tizen_id) {
@@ -74,6 +84,7 @@ const StoreView = (() => {
     try {
       const pk = [...new Set(apps().flatMap((a) => plats(a).filter((p) => p.type === 'deb').map((p) => p.package)).filter(Boolean))];
       T.deb = await SA().debVersions(pk);
+      T.exe = await SA().exeVersions();
       T.settings = await SA().settings();
       T.tvRec = T.settings.tvApps || {};
     } catch (e) { console.warn(e); }
@@ -153,6 +164,10 @@ const StoreView = (() => {
           await SA().installDeb(app.id, key, path);
           C.toast('store', what === 'update' ? 'Updated' : 'Installed', `${app.name} ${i.latest || ''}`);
           if ((p.launch || [])[0] === 'dotbase' && window.__dotbaseVersion && i.latest && i.latest !== window.__dotbaseVersion) C.toast('store', 'DotBase updated', 'Close and reopen DotBase to use the new version.');
+        } else if (p.type === 'exe') {
+          T.busy[key] = 'Installing…'; T.prog[key] = { phase: 'install' }; paintProgress(key);
+          await SA().installExe(app.id, key, path, p.program || '', i.latest || '');
+          C.toast('store', what === 'update' ? 'Updated' : 'Installed', `${app.name} ${i.latest || ''}`);
         } else if (p.type === 'wgt') {
           T.busy[key] = 'Sending to the TV…'; T.prog[key] = { phase: 'install' }; paintProgress(key);
           await SA().tvInstall(app.id, key, path, p.tizen_id || '', i.latest || '');
@@ -165,6 +180,10 @@ const StoreView = (() => {
           if (!opt.noConfirm && !(await C.api.confirm(msg))) return false;
           T.busy[key] = 'Removing… (the system asks for your password)'; T.prog[key] = { phase: 'install' }; rerender();
           await SA().removeDeb(p.package);
+        } else if (p.type === 'exe') {
+          if (!opt.noConfirm && !(await C.api.confirm(`Remove ${app.name} from this computer?`))) return false;
+          T.busy[key] = 'Removing…'; T.prog[key] = { phase: 'install' }; rerender();
+          await SA().removeExe(app.id, p.program || '');
         } else {
           if (!opt.noConfirm && !(await C.api.confirm(`Remove ${app.name} from the TV?`))) return false;
           T.busy[key] = 'Removing from the TV…'; T.prog[key] = { phase: 'install' }; rerender();
@@ -174,6 +193,7 @@ const StoreView = (() => {
         C.toast('store', 'Removed', app.name);
       } else if (what === 'open') {
         if (p.type === 'deb') await SA().launch(p.package, p.launch && p.launch.length ? p.launch : [p.package]);
+        else if (p.type === 'exe') await SA().launchExe(p.program || '');
         else { T.busy[key] = 'Opening on the TV…'; rerender(); await SA().tvLaunch(p.tizen_id || ''); C.toast('store', 'Opened on the TV', app.name); }
       } else if (what === 'reveal') {
         await SA().reveal(T.files[key]);
@@ -245,7 +265,7 @@ const StoreView = (() => {
       if (tab === 'installed' && !x.installed) return false;
       if (tab === 'updates' && !x.update) return false;
       if (tab.startsWith('c:') && a.category !== tab.slice(2)) return false;
-      if (tab.startsWith('p:') && !plats(a).some((p) => p.key === tab.slice(2))) return false;
+      if (tab.startsWith('p:') && !plats(a).some((p) => tab === 'p:linux' ? isPC(p) : p.key === tab.slice(2))) return false;
       if (q && ![a.name, a.description, a.category, a.id].some((s) => String(s || '').toLowerCase().includes(q))) return false;
       return true;
     });
@@ -403,7 +423,7 @@ const StoreView = (() => {
     if (!T.loaded) return {};
     const all = apps(), o = { all: all.length };
     for (const c of cats()) o['c:' + c.id] = all.filter((a) => a.category === c.id).length;
-    o['p:linux'] = all.filter((a) => plats(a).some((p) => p.key === 'linux')).length;
+    o['p:linux'] = all.filter((a) => plats(a).some(isPC)).length;
     o['p:tv'] = all.filter((a) => plats(a).some((p) => p.key === 'tv')).length;
     o.installed = all.filter((a) => ainfo(a).installed).length || null;
     o.updates = all.filter((a) => ainfo(a).update).length || null;
