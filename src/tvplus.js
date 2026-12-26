@@ -204,7 +204,7 @@ async function tmdbPump() {
     const all = S.settings.tmdb || (S.settings.tmdb = {});
     all[key] = r ? { id: r.id, t: r.title || r.name, y: (r.release_date || r.first_air_date || '').slice(0, 4), p: r.poster_path || '', b: r.backdrop_path || '', o: (r.overview || '').slice(0, 600), r: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null, at: Date.now() } : { miss: true, at: Date.now() };
     clearTimeout(TM.saveTimer); TM.saveTimer = setTimeout(() => api.saveSettings({ tmdb: S.settings.tmdb }), 1500);
-    if (r && S.view === 'tv' && !$('.overlay')) { clearTimeout(TM.renderTimer); TM.renderTimer = setTimeout(() => { const st = $('#main').scrollTop; render(true); $('#main').scrollTop = st; }, 400); }
+    if (r && S.view === 'tv' && S.tab.tv !== 'iptv' && !$('.overlay')) { clearTimeout(TM.renderTimer); TM.renderTimer = setTimeout(() => { const st = $('#main').scrollTop; render(true); $('#main').scrollTop = st; }, 400); }
   } catch (e) {
     if (/HTTP 401/.test(String(e))) { TM.failed = true; TM.queue = []; toast('tv', 'TMDB key not accepted', 'Check the API key in Settings'); }
   }

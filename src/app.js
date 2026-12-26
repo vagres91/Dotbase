@@ -16,19 +16,18 @@ const url = (p) => api.fileUrl(p);
 // ---------- Kategori tanımları ----------
 const CATS = {
   music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart']] },
-  tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor']] },
+  tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor'], ['iptv', 'IPTV', 'antenna']] },
   photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
   star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
   edu: { label: 'Edu', suffix: 'EDU', icon: 'edu', color: '#2f93d6', tabs: [] },
   link: { label: 'Link', suffix: 'link', icon: 'link', color: '#5b1fb8', tabs: [] },
-  iptv: { label: 'IPTV', suffix: 'iptv', icon: 'antenna', color: '#d81e2c', tabs: [] },
   store: { label: 'Store', suffix: 'store', icon: 'bag', color: '#e2449a', tabs: [] },
   pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] }
 };
 // iPhone: the Music tile opens the separate DB Music app (openDbMusic in phone.js).
-const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'iptv', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
+const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
 // Her uygulamanın kendi Home sekmesi (DotBase ana menüsü sadece sol üstteki logodan açılır)
-const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' };
+const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' };
 const COURSE_ICONS = ['calc', 'globe', 'code', 'book', 'lightbulb', 'sparkles'];
 function courseIcon(name, i) { const n = name.toLowerCase(); if (/math|calc|matem/.test(n)) return 'calc'; if (/ielts|toefl|english|ingiliz|lang|dil/.test(n)) return 'globe'; if (/program|code|kod|js|python|web/.test(n)) return 'code'; return COURSE_ICONS[i % COURSE_ICONS.length]; }
 const COURSE_COLORS = ['#2f93d6', '#19c0e6', '#ff5b37', '#8b4af0', '#5d67ee', '#ff8a4c'];
@@ -48,7 +47,7 @@ const S = {
   os: '',
   systemShortcuts: false,
   view: 'home',
-  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', iptv: 'all', store: 'all', pdev: 'home' },
+  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' },
   detail: null,            // { kind: 'album'|'artist'|'playlist'|'series', key }
   lib: { music: [], tv: [], photos: [], edu: [] },
   settings: {}, playlists: [], progress: {}, recent: [], yt: [],
@@ -62,7 +61,9 @@ const S = {
 // ---------- Başlangıç ----------
 async function init() {
   const info = (api.appInfo ? await api.appInfo().catch(() => null) : null) || {};
-  S.mode = ['music', 'tv', 'edu', 'photos', 'star', 'link', 'iptv', 'store', 'pdev'].includes(info.mode) ? info.mode : 'all';
+  // IPTV is a tab of TV; an old "DotBase IPTV" launcher (--app iptv) opens TV there.
+  if (info.mode === 'iptv') { info.mode = 'tv'; S.tab.tv = 'iptv'; }
+  S.mode = ['music', 'tv', 'edu', 'photos', 'star', 'link', 'store', 'pdev'].includes(info.mode) ? info.mode : 'all';
   window.__dotbaseVersion = info.version || '';
   S.os = info.os || ''; S.systemShortcuts = !!info.systemShortcuts;
   if (S.mode !== 'all') { S.view = S.mode; document.body.dataset.mode = S.mode; }
@@ -91,7 +92,7 @@ async function init() {
   PdevView.setContext(storeCtx());
   render();
   if (S.mode === 'all') S.lib = await api.scanAll();
-  else if (!['star', 'link', 'iptv', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
+  else if (!['star', 'link', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
   if (IOS) S.lib.music = [];
   normalizeMusic();
   render();
@@ -178,6 +179,7 @@ function go(view, tab) {
 }
 
 // ---------- Ana render ----------
+const iptvOpen = () => S.view === 'tv' && S.tab.tv === 'iptv' && !S.detail;   // TV → IPTV (iptv.js)
 function render(light) {
   document.body.dataset.cat = S.view;
   if (MAP.map && !(S.view === 'photos' && S.tab.photos === 'places')) { try { MAP.map.remove(); } catch (_) { } MAP.map = null; }
@@ -185,7 +187,7 @@ function render(light) {
   const body = $('#body');
   const main = $('#main');
   main.className = 'main';
-  if (!light) $('#search').placeholder = S.view === 'home' ? 'Search everything in DotBase…' : `Search ${CATS[S.view].label}…`;
+  if (!light) $('#search').placeholder = S.view === 'home' ? 'Search everything in DotBase…' : iptvOpen() ? 'Search channels…' : `Search ${CATS[S.view].label}…`;
   body.classList.toggle('no-rail', S.mode !== 'all' || IOS || S.view === 'home');
   if (!light) renderRail();
   if (S.view === 'home') {
@@ -197,13 +199,13 @@ function render(light) {
     body.classList.remove('no-side');
     if (!light) renderSidebar();
     if (S.view === 'music') main.innerHTML = renderMusic();
+    else if (iptvOpen()) { main.innerHTML = '<div id="iptvRoot"></div>'; IptvView.render($('#iptvRoot'), linkCtx()); }
     else if (S.view === 'tv') main.innerHTML = renderTV();
     else if (S.view === 'photos') main.innerHTML = renderPhotos();
     else if (S.view === 'edu') main.innerHTML = renderEdu();
     else if (S.view === 'star' && S.tab.star === 'iss') main.innerHTML = renderISS();
     else if (S.view === 'star') { main.innerHTML = '<div id="starRoot"></div>'; StarView.render(S.tab.star, $('#starRoot'), starCtx()); }
     else if (S.view === 'link') { main.innerHTML = '<div id="linkRoot"></div>'; LinkView.render(S.tab.link, $('#linkRoot'), linkCtx()); }
-    else if (S.view === 'iptv') { main.innerHTML = '<div id="iptvRoot"></div>'; IptvView.render(S.tab.iptv, $('#iptvRoot'), linkCtx()); }
     else if (S.view === 'store') { main.innerHTML = '<div id="storeRoot"></div>'; StoreView.render(S.tab.store, $('#storeRoot'), storeCtx()); }
     else if (S.view === 'pdev') { main.innerHTML = '<div id="pdevRoot"></div>'; PdevView.render(S.tab.pdev, $('#pdevRoot'), storeCtx('pdev')); }
   }
@@ -247,7 +249,6 @@ function renderSidebar() {
   let tabs = c.tabs;
   if (cat === 'edu') tabs = eduTabs();
   if (cat === 'link') tabs = LinkView.tabs();
-  if (cat === 'iptv') tabs = IptvView.tabs();
   if (cat === 'store') tabs = StoreView.tabs();
   if (cat === 'pdev') tabs = PdevView.tabs();
   const counts = sideCounts(cat);
@@ -255,14 +256,14 @@ function renderSidebar() {
     <div class="side-label">${c.label}</div>
     ${tabs.map(([k, l, ic, col]) => `<button class="tab ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
     <div class="side-foot">
-      ${cat === 'link' ? LinkView.sideFoot() : cat === 'iptv' ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
+      ${cat === 'link' ? LinkView.sideFoot() : iptvOpen() ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
         <div class="live" title="${esc(S.settings.rootPath)}"><span class="dot"></span><span class="path">Live · ${esc(folderName(cat))}</span></div>
         <button class="ghost-btn" data-open-folder="${cat}">${icon('folder')}Open folder</button>` : `
         <div class="live"><span>${icon('pin')}</span><span class="path">${esc(S.settings.city || '')} · ${(+S.settings.lat).toFixed(2)}, ${(+S.settings.lon).toFixed(2)}</span></div>`}
     </div>`;
   bindTabButtons();
   if (cat === 'link') LinkView.bindSidebar($('#sidebar'));
-  if (cat === 'iptv') IptvView.bindSidebar($('#sidebar'));
+  if (iptvOpen()) IptvView.bindSidebar($('#sidebar'));
   if (cat === 'store') StoreView.bindSidebar($('#sidebar'));
   if (cat === 'pdev') PdevView.bindSidebar($('#sidebar'));
 }
@@ -273,10 +274,9 @@ function folderName(cat) {
 function sideCounts(cat) {
   const L = S.lib[cat] || [];
   if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length };
-  if (cat === 'tv') { const m = tvSplit(); return { movies: m.movies.length, series: groupBy(m.series, seriesKey).size, shows: m.shows.length }; }
+  if (cat === 'tv') { const m = tvSplit(); return { movies: m.movies.length, series: groupBy(m.series, seriesKey).size, shows: m.shows.length, iptv: IptvView.count() || null }; }
   if (cat === 'photos') return { all: L.length, videos: L.filter(x => x.type === 'video').length, photos: L.filter(x => x.type === 'image').length, places: L.filter(x => x.lat != null).length || null, dupes: S._dupes ? S._dupes.length : null };
   if (cat === 'link') return LinkView.counts();
-  if (cat === 'iptv') return IptvView.counts();
   if (cat === 'store') return StoreView.counts();
   if (cat === 'pdev') return PdevView.counts();
   if (cat === 'edu') { const o = { videos: L.filter(x => x.type === 'video').length, docs: L.filter(x => x.type === 'doc').length, youtube: S.yt.length, flash: flashDue().length || null }; for (const [k, v] of groupBy(L.filter(x => x.sub), x => x.sub)) o['c:' + k] = v.length; return o; }
@@ -322,9 +322,9 @@ function emptyState(cat, title, hint) {
 // ================= HOME =================
 function renderHome() {
   const counts = {
-    music: IOS ? 'Open DB Music' : `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos`, photos: `${S.lib.photos.length} items`,
+    music: IOS ? 'Open DB Music' : `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos${IptvView.count() ? ` · ${IptvView.count()} channels` : ''}`, photos: `${S.lib.photos.length} items`,
     edu: `${S.lib.edu.length} lessons${S.yt.length ? ' · ' + S.yt.length + ' lists' : ''}`, star: 'Tonight\'s sky',
-    link: LinkView.homeCount(), iptv: IptvView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount()
+    link: LinkView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount()
   };
   const h = new Date().getHours();
   const greet = h < 6 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -1558,6 +1558,7 @@ function bindMain() {
   $$('[data-yt-open]').forEach(b => b.onclick = (e) => { e.stopPropagation(); openYT(b.dataset.ytOpen); });
   $$('[data-course-edit]').forEach(b => b.onclick = (e) => { e.stopPropagation(); courseModal(b.dataset.courseEdit); });
   $$('[data-yt-tool]').forEach(b => b.onclick = (e) => { e.stopPropagation(); ytTool(b.dataset.ytTool, b.dataset.id); });
+  $$('[data-live]').forEach(b => b.onclick = () => { const i = +b.dataset.live; go('tv', 'iptv'); IptvView.playHome(i); });
   const z = $('#zoom'); if (z) z.oninput = () => setZoom(+z.value);
 }
 function setZoom(v) {
@@ -1925,7 +1926,7 @@ function seriesCard(name, eps) {
 function tvHome() {
   const L = S.lib.tv, sp = tvSplit();
   const head = `<div class="page-head"><div><div class="eyebrow">TV</div><h1>Home</h1><div class="sub">${sp.movies.length} movies · ${groupBy(sp.series, seriesKey).size} series · ${sp.shows.length} shows</div></div></div>`;
-  if (!L.length) return head + emptyState('tv', 'No videos yet', 'Put films in <b>TV/Movies</b>, series in <b>TV/Series/Show Name/</b> and recordings in <b>TV/TV Shows</b>.');
+  if (!L.length) return head + emptyState('tv', 'No videos yet', 'Put films in <b>TV/Movies</b>, series in <b>TV/Series/Show Name/</b> and recordings in <b>TV/TV Shows</b>.') + IptvView.homeRow();
   const cont = L.filter(x => { const p = prog(x.path); return p > 0.02 && p < 0.95; }).sort((a, b) => S.progress[b.path].at - S.progress[a.path].at);
   const hero = cont[0];
   const recent = filterQ(L.filter(x => x.sub !== 'Series')).slice(0, 12);
@@ -1935,6 +1936,7 @@ function tvHome() {
         <p>${fmtTime(S.progress[hero.path].d - S.progress[hero.path].t)} left</p>${tvAboutHTML(hero)}
         <div class="prog"><i style="width:${prog(hero.path) * 100}%"></i></div>
         <button class="btn primary" data-open="tv" data-path="${esc(hero.path)}">${icon('play')}Resume</button></div></div>` : head) +
+    IptvView.homeRow() +
     (cont.length > 1 && !S.query ? `<div class="section-title">Continue watching<small>${cont.length - 1} more</small></div><div class="posters">${cont.slice(1, 7).map(m => posterHTML(m)).join('')}</div>` : '') +
     (recent.length ? `<div class="section-title">Recently added<button class="link" data-tab="movies">All movies</button></div><div class="posters">${recent.map(m => posterHTML(m)).join('')}</div>` : '') +
     (series.length ? `<div class="section-title">Series<button class="link" data-tab="series">See all</button></div><div class="posters">${series.map(([name, eps]) => seriesCard(name, eps)).join('')}</div>` : '');

@@ -32,7 +32,6 @@
   --media: #19c0e6;
   --star: #5d67ee;
   --link: #6a2ae0;
-  --iptv: #e5242f;
   --on-accent: #0a0b0f;
 }
 :root[data-theme="light"] {
@@ -47,7 +46,6 @@ body[data-cat="music"] { --accent: var(--music); --accent-soft: rgba(255, 91, 55
 body[data-cat="tv"] { --accent: var(--tv); --accent-soft: rgba(139, 74, 240, .16); --on-accent: #fff; }
 body[data-cat="photos"] { --accent: var(--media); --accent-soft: rgba(25, 192, 230, .14); --on-accent: #04222c; }
 body[data-cat="star"] { --accent: var(--star); --accent-soft: rgba(93, 103, 238, .17); --on-accent: #fff; }
-body[data-cat="iptv"] { --accent: var(--iptv); --accent-soft: rgba(229, 36, 47, .15); --on-accent: #fff; }
 body[data-cat="link"] { --accent: var(--link); --accent-soft: rgba(126, 63, 242, .17); --on-accent: #fff; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

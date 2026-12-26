@@ -1,4 +1,4 @@
-// ================= DotBase IPTV =================
+// ================= IPTV (a tab of TV) =================
 // Live TV from M3U / M3U8 lists (a link, a file, or an Xtream login), with groups,
 // favorites, recently watched, a built-in player and an external-player fallback.
 const IptvView = (() => {
@@ -9,6 +9,7 @@ const IptvView = (() => {
     loaded: false, loading: null,
     group: localStorage.getItem('db.iptv.group') || '',
     shown: PAGE,
+    part: 'all',               // open list: all | fav | recent | lists | l:<list id>
     playing: null,             // channel
     failed: false,
   };
@@ -58,7 +59,7 @@ const IptvView = (() => {
   const esc = (s) => C.esc(s);
   const ic = (n) => C.icon(n);
   const keyOf = (ch) => ch.list + '|' + ch.url;
-  const fail = (e) => C.toast('iptv', 'IPTV', String(e && e.message || e));
+  const fail = (e) => C.toast('tv', 'IPTV', String(e && e.message || e));
   const rerender = () => C && C.render();
   function hostOf(u) { try { return new URL(u).host; } catch { return ''; } }
   function letter(name) { let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${(h % 40) + 345}, 62%, ${38 + (h % 14)}%)`; }
@@ -114,22 +115,45 @@ const IptvView = (() => {
     persist(); rerender();
   }
 
-  /* ---------- sidebar ---------- */
-  function tabs() {
-    return [['all', 'All channels', 'antenna'], ['fav', 'Favorites', 'starAz'], ['recent', 'Recently watched', 'clock'], ['lists', 'Channel lists', 'listMusic'],
-      ...I.lists.map((p) => ['l:' + p.id, p.name, 'tv'])];
+  /* ---------- parts: a row of buttons under the player ---------- */
+  function parts() {
+    return [['all', 'All channels', allChannels().length], ['fav', 'Favorites', I.favorites.length], ['recent', 'Recently watched', I.recent.length],
+      ...(I.lists.length > 1 ? I.lists.map((p) => ['l:' + p.id, p.name, (I.channels.get(p.id) || []).length]) : []), ['lists', 'Channel lists', I.lists.length]];
   }
-  function counts() {
-    const o = { all: allChannels().length, fav: I.favorites.length || null, recent: I.recent.length || null, lists: I.lists.length };
-    for (const p of I.lists) o['l:' + p.id] = (I.channels.get(p.id) || []).length;
-    return o;
+  const partsHTML = () => `<div class="tv-parts" role="tablist">${parts().map(([k, l, n]) =>
+    `<button role="tab" aria-selected="${I.part === k}" class="${I.part === k ? 'on' : ''}" data-part="${esc(k)}">${esc(l)}${n ? `<small>${n}</small>` : ''}</button>`).join('')}</div>`;
+  function bindParts(root) {
+    root.querySelectorAll('[data-part]').forEach((b) => b.onclick = () => { I.part = b.dataset.part; I.shown = PAGE; rerender(); });
+    const on = root.querySelector('.tv-parts .on');       // many lists: keep the open one in sight
+    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 40;
   }
-  const homeCount = () => I.loaded ? `${allChannels().length} channels` : 'Live TV';
+  const count = () => allChannels().length;
   function sideFoot() {
     return `<button class="ghost-btn" data-iv="add">${ic('plus')}Add channel list</button>
       ${I.playing ? `<div class="live"><span class="dot tv-live-dot"></span><span class="path">Now: ${esc(I.playing.name)}</span></div>` : ''}`;
   }
   function bindSidebar(side) { side.querySelectorAll('[data-iv="add"]').forEach((b) => b.onclick = addModal); }
+
+  /* ---------- TV → Home: favorites, then the ones watched lately, then the start of the list ---------- */
+  function homeList() {
+    const q = (C && C.query || '').trim().toLocaleLowerCase('tr'), seen = new Set(), out = [];
+    const from = q ? allChannels().filter((c) => c.name.toLocaleLowerCase('tr').includes(q)) : [...I.favorites, ...I.recent, ...allChannels().slice(0, 40)];
+    for (const c of from) { const k = c.key || keyOf(c); if (!seen.has(k) && out.length < 8) { seen.add(k); out.push(c); } }
+    return out;
+  }
+  let homeShown = [];
+  function homeRow() {
+    homeShown = homeList();
+    if (!homeShown.length) return '';
+    return `<div class="section-title">Live channels<button class="link" data-tab="iptv">All channels</button></div>
+      <div class="tv-grid tv-home-row">${homeShown.map((ch, i) => `<button class="tv-ch" data-live="${i}" title="${esc(ch.name)}">${letterLogo(ch)}<span class="tv-chm"><b>${esc(ch.name)}</b><span>${esc(ch.group)}</span></span></button>`).join('')}</div>`;
+  }
+  // The logo sits on top of the letter, so a logo that doesn't load simply leaves the letter.
+  function letterLogo(ch) {
+    const l = esc(ch.name.replace(/[^\p{L}\p{N}]/gu, '')[0] || '?');
+    return `<span class="tv-logo tv-letter tv-logo-over" style="background:${letter(ch.name)}">${l}${ch.logo ? `<img src="${esc(ch.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
+  }
+  const playHome = (i) => { I.part = 'all'; play(homeShown[i]); };
 
   /* ---------- lists of channels ---------- */
   function baseList(tab) {
@@ -156,11 +180,12 @@ const IptvView = (() => {
   }
 
   /* ---------- render ---------- */
-  function render(tab, root, ctx) {
+  function render(root, ctx) {
     C = ctx;
+    let tab = I.part;
     if (!I.loaded) { root.innerHTML = '<div class="tv-wrap"><div class="tv-loading">Loading channel lists…</div></div>'; load().then(rerender); return; }
     if (tab === 'lists') return renderLists(root);
-    if (tab.startsWith('l:') && !I.lists.some((p) => 'l:' + p.id === tab)) tab = 'all';
+    if (tab.startsWith('l:') && !I.lists.some((p) => 'l:' + p.id === tab)) tab = I.part = 'all';
     if (!I.lists.length && tab !== 'fav' && tab !== 'recent') return renderWelcome(root);
     const groups = tab === 'fav' || tab === 'recent' ? [] : groupsOf(tab);
     if (I.group && !groups.some(([g]) => g === I.group)) I.group = '';
@@ -174,6 +199,7 @@ const IptvView = (() => {
       <div class="page-head"><div><div class="eyebrow">IPTV</div><h1>${esc(title)}</h1><div class="sub">${list.length} channel${list.length === 1 ? '' : 's'}</div></div>
         <div class="tv-tools">${groups.length > 1 ? `<select class="sel tv-group">${['', ...groups.map((g) => g[0])].map((g) => `<option value="${esc(g)}" ${g === I.group ? 'selected' : ''}>${g ? esc(g) + ' (' + groups.find((x) => x[0] === g)[1] + ')' : 'All groups'}</option>`).join('')}</select>` : ''}
         <button class="btn" data-iv="add">${ic('plus')}Add list</button></div></div>
+      ${partsHTML()}
       ${list.length ? `<div class="tv-grid">${list.slice(0, I.shown).map((ch, i) => tile(ch, i)).join('')}</div>
         ${list.length > I.shown ? `<div class="tv-more"><button class="btn" data-iv="more">Show more (${list.length - I.shown} left)</button></div>` : ''}`
         : `<div class="empty"><div class="big">${ic(tab === 'fav' ? 'starAz' : 'antenna')}</div><h3>${tab === 'fav' ? 'No favorite channels yet' : tab === 'recent' ? 'Nothing watched yet' : 'No channels found'}</h3><p>${tab === 'fav' ? 'Tap the star on a channel to keep it here.' : ''}</p></div>`}
@@ -203,6 +229,7 @@ const IptvView = (() => {
   function renderLists(root) {
     root.innerHTML = `<div class="tv-wrap"><div class="page-head"><div><div class="eyebrow">IPTV</div><h1>Channel lists</h1><div class="sub">${I.lists.length} list${I.lists.length === 1 ? '' : 's'}</div></div>
       <button class="btn primary" data-iv="add">${ic('plus')}Add list</button></div>
+      ${partsHTML()}
       <div class="tv-lists">${I.lists.map((p) => `<div class="tv-list" data-id="${esc(p.id)}">
         <div class="tv-list-ic">${ic('listMusic')}</div>
         <div class="tv-list-m"><b>${esc(p.name)}</b><span>${(I.channels.get(p.id) || []).length} channels · ${p.url ? esc(hostOf(p.url)) : 'from a file'} · updated ${ago(p.updated_at)}</span></div>
@@ -210,10 +237,12 @@ const IptvView = (() => {
         <button class="btn" data-l="rename">${ic('pencil')}Rename</button>
         <button class="btn tv-danger" data-l="remove">${ic('trash')}Remove</button></div>`).join('') || '<div class="empty"><h3>No lists yet</h3></div>'}</div></div>`;
     root.querySelector('[data-iv="add"]').onclick = addModal;
+    bindParts(root);
     root.querySelectorAll('.tv-list [data-l]').forEach((b) => b.onclick = () => listAction(b.dataset.l, b.closest('.tv-list').dataset.id, b));
   }
 
   function bind(root, tab) {
+    bindParts(root);
     root.querySelectorAll('[data-iv="add"]').forEach((b) => b.onclick = addModal);
     root.querySelector('[data-iv="more"]')?.addEventListener('click', () => { I.shown += PAGE; rerender(); });
     const g = root.querySelector('.tv-group');
@@ -298,12 +327,12 @@ const IptvView = (() => {
     if (a === 'ext') {
       video.pause();
       if (hls) hls.stopLoad();
-      try { const p = await api().external(ch.url, ch.name); C.toast('iptv', 'Opened in ' + p, ch.name); } catch (e) { fail(e); }
+      try { const p = await api().external(ch.url, ch.name); C.toast('tv', 'Opened in ' + p, ch.name); } catch (e) { fail(e); }
     }
   }
   // ↑ ↓ change channel, F full screen, Space play/pause the TV (not the music) while IPTV is open.
   document.addEventListener('keydown', (e) => {
-    if (document.body.dataset.cat !== 'iptv' || !I.playing || document.querySelector('.modal-bg')) return;
+    if (!document.getElementById('iptvRoot') || !I.playing || document.querySelector('.modal-bg, .overlay')) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(e.key === 'ArrowUp' ? -1 : 1); }
     else if (e.key.toLowerCase() === 'f' && !e.ctrlKey) playerAction('full');
@@ -369,8 +398,8 @@ const IptvView = (() => {
         const existed = I.lists.some((x) => x.id === p.id);
         I.lists = existed ? I.lists.map((x) => (x.id === p.id ? p : x)) : [...I.lists, p];
         await loadList(p);
-        C.toast('iptv', p.id === 'streams' ? 'Stream added' : 'List added', p.id === 'streams' ? 'Saved in My streams' : `${p.name} · ${(I.channels.get(p.id) || []).length} channels`);
-        if (window.S) S.tab.iptv = 'l:' + p.id;
+        C.toast('tv', p.id === 'streams' ? 'Stream added' : 'List added', p.id === 'streams' ? 'Saved in My streams' : `${p.name} · ${(I.channels.get(p.id) || []).length} channels`);
+        I.part = I.lists.length > 1 ? 'l:' + p.id : 'all';
         rerender();
       } });
   }
@@ -396,8 +425,8 @@ const IptvView = (() => {
       if (k === 'play') play(ch);
       if (k === 'rename') renameChannel(ch);
       if (k === 'fav') toggleFav(ch);
-      if (k === 'copy') navigator.clipboard.writeText(ch.url).then(() => C.toast('iptv', 'Link copied', ch.name));
-      if (k === 'ext') { try { const p = await api().external(ch.url, ch.name); C.toast('iptv', 'Opened in ' + p, ch.name); } catch (err) { fail(err); } }
+      if (k === 'copy') navigator.clipboard.writeText(ch.url).then(() => C.toast('tv', 'Link copied', ch.name));
+      if (k === 'ext') { try { const p = await api().external(ch.url, ch.name); C.toast('tv', 'Opened in ' + p, ch.name); } catch (err) { fail(err); } }
       if (k === 'rm') removeStream(ch);
     };
     setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
@@ -422,14 +451,14 @@ const IptvView = (() => {
       await api().removeStream(ch.url);
       I.channels.set('streams', (I.channels.get('streams') || []).filter((c) => c.url !== ch.url));
       if (I.playing && I.playing.url === ch.url) stop(); else rerender();
-      C.toast('iptv', 'Removed', ch.name);
+      C.toast('tv', 'Removed', ch.name);
     } catch (e) { fail(e); }
   }
   async function listAction(a, id, btn) {
     const p = I.lists.find((x) => x.id === id);
     if (a === 'refresh') {
       btn.disabled = true; btn.lastChild.textContent = 'Refreshing…';
-      try { Object.assign(p, await api().refresh(id)); await loadList(p); C.toast('iptv', 'List updated', `${(I.channels.get(id) || []).length} channels`); } catch (e) { fail(e); }
+      try { Object.assign(p, await api().refresh(id)); await loadList(p); C.toast('tv', 'List updated', `${(I.channels.get(id) || []).length} channels`); } catch (e) { fail(e); }
       rerender();
     }
     if (a === 'rename') modal({ title: 'Rename list', body: `<div class="field"><input class="f-n" value="${esc(p.name)}"></div>`, ok: 'Save',
@@ -440,13 +469,13 @@ const IptvView = (() => {
         await api().remove(id);
         I.lists = I.lists.filter((x) => x.id !== id); I.channels.delete(id);
         if (I.playing && I.playing.list === id) stop();
-        if (window.S && S.tab.iptv === 'l:' + id) S.tab.iptv = 'all';
+        if (I.part === 'l:' + id) I.part = 'all';
         rerender();
       } });
   }
 
-  load().then(() => { if (document.body.dataset.cat === 'home') rerender(); });
+  load().then(() => { if (['home', 'tv'].includes(document.body.dataset.cat) && !document.querySelector('.overlay')) rerender(); });
   // reload: after lists arrive from the computer (iPhone).
   const reload = () => { I.loaded = false; I.loading = null; I.channels.clear(); return load(); };
-  return { tabs, counts, homeCount, sideFoot, bindSidebar, render, setContext: (ctx) => { C = ctx; }, stop, reload };
+  return { count, sideFoot, bindSidebar, homeRow, playHome, render, setContext: (ctx) => { C = ctx; }, stop, reload };
 })();

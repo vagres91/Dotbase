@@ -69,14 +69,13 @@ pub fn reveal(path: &Path) -> Res<()> {
 // `dotbase --app music` opens only DotBase Music, and so on. The .deb package installs these
 // launchers system-wide; this writes them for the current user (AppImage, or running from source).
 
-const APPS: [(&str, &str, &str); 9] = [
+const APPS: [(&str, &str, &str); 8] = [
     ("music", "DotBase Music", "Your local music library"),
-    ("tv", "DotBase TV", "Your movies, series and recordings"),
+    ("tv", "DotBase TV", "Your movies, series, recordings and live channels"),
     ("edu", "DotBase Edu", "Your courses and lessons"),
     ("media", "DotBase Media", "Your photos and videos"),
     ("star", "DotBase Star", "Sky, stars and the moon"),
     ("link", "DotBase Link", "Saved web pages, favorites and a private browser"),
-    ("iptv", "DotBase IPTV", "Live TV channels from your M3U lists"),
     ("store", "DotBase Store", "Install and update DotBase apps on this computer and your TV"),
     ("pdev", "DotBase Pdev", "PDF, Word and Excel tools"),
 ];

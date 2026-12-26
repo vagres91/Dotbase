@@ -99,7 +99,7 @@ fn linux_window_setup() {
 }
 
 /// `dotbase --app music` (or `DOTBASE_APP=music`) opens only that part of DotBase.
-/// Valid: music, tv, edu, media, star, link, iptv, store, pdev. Anything else opens the whole of DotBase.
+/// Valid: music, tv, edu, media, star, link, store, pdev (and iptv from older launchers: TV on its IPTV tab). Anything else opens the whole of DotBase.
 fn requested_mode() -> &'static str {
     let mut args = std::env::args().skip(1);
     let mut asked: Option<String> = None;
@@ -135,7 +135,7 @@ fn window_title(mode: &str) -> &'static str {
         "photos" => "DotBase Media",
         "star" => "DotBase Star",
         "link" => "DotBase Link",
-        "iptv" => "DotBase IPTV",
+        "iptv" => "DotBase TV",
         "store" => "DotBase Store",
         "pdev" => "DotBase Pdev",
         _ => "DotBase",
