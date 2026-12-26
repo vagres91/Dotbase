@@ -9,10 +9,13 @@
 .wb span { width: 14px; height: 14px; border-radius: 50%; background: var(--w); display: grid; place-items: center; }
 .wb svg { opacity: 0; transition: opacity .12s; }
 .wbs:hover svg, .wb:focus-visible svg { opacity: 1; }
-.has-winbar #app { height: calc(100vh - 30px); }
+:root { --wb: 0px; }   /* height the bar takes at the top of the window */
+.has-winbar:not(.win-full) { --wb: 30px; }
+.has-winbar #app { height: calc(100vh - var(--wb)); }
+/* Full-window layers (Now Playing, video / photo / reader views) start below the bar, not under it. */
+.has-winbar .fp, .has-winbar .overlay { top: var(--wb); }
 /* Full screen: no bar; the three buttons wait in the top-right corner. */
 .win-full .hm { position: fixed; top: 0; right: 0; width: 120px; padding: 0 8px 0 0; background: none; border: 0; justify-content: flex-end; z-index: 9999; }
 .win-full .hm .wt { display: none; }
 .win-full .hm .wbs { transform: translateX(110%); }
 .win-full .hm:hover .wbs { transform: none; }
-.win-full.has-winbar #app { height: 100vh; }

@@ -31,7 +31,7 @@
 .nb-count { position: absolute; top: 3px; right: 2px; font-style: normal; font-size: 10px; font-weight: 800; color: var(--edu); }
 .vstage { display: flex !important; gap: 16px; align-items: stretch; }
 .vbox { flex: 1; min-width: 0; position: relative; display: grid; place-items: center; }
-.vbox video { max-width: 100%; max-height: calc(100vh - 90px); }
+.vbox video { max-width: 100%; max-height: calc(100vh - 90px - var(--wb, 0px)); }
 .cc-menu { min-width: 250px; }
 .cc-menu button.sel { color: var(--text); background: var(--line); }
 .cc-menu button em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--dim); }
