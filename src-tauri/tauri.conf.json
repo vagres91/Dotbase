@@ -52,6 +52,24 @@
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav",
+          "ffmpeg",
+          "xdg-utils",
+          "pulseaudio-utils | alsa-utils",
+          "libayatana-appindicator3-1"
+        ],
+        "recommends": [
+          "pkexec",
+          "libreoffice-writer",
+          "libreoffice-calc"
+        ]
+      }
     }
   }
 }

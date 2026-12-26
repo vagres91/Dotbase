@@ -1,7 +1,7 @@
 name: Release
 
 # Bir tag push'layinca (ornek: git tag v3.9.0 && git push origin v3.9.0)
-# Linux (deb + AppImage) ve Windows (NSIS setup exe) ayni anda derlenir
+# Linux (deb) ve Windows (NSIS setup exe) ayni anda derlenir
 # ve ayni GitHub Release'e yuklenir.
 on:
   push:
@@ -17,7 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux icin: platform ubuntu-22.04, bundles deb,appimage (3.8 ile acilacak)
+          # Linux: the .deb that DotBase Store installs (DotBase_<version>_amd64.deb)
+          - platform: ubuntu-22.04
+            bundles: deb
           - platform: windows-latest
             bundles: nsis
     runs-on: ${{ matrix.platform }}
@@ -29,7 +31,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
 
       - uses: actions/setup-node@v4
         with:
@@ -50,6 +52,6 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'DotBase v__VERSION__'
-          releaseBody: 'Windows setup exe.'
+          releaseBody: 'Linux .deb and Windows setup exe.'
           releaseDraft: false
           args: --bundles ${{ matrix.bundles }}
