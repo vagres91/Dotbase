@@ -12,6 +12,7 @@ const StoreView = (() => {
   const SA = () => window.dotbase && window.dotbase.store;
   const ic = (n) => C.icon(n);
   const esc = (s) => C.esc(s);
+  const Snaps = SnapApps({ T, ctx: () => C, api: () => SA() && SA().snap, progressBar: (k) => progressBar(k) });
   const PLAT = {
     linux: { label: 'Computer', sub: 'Linux · .deb', icon: 'monitor' },
     tv: { label: 'Samsung TV', sub: 'Tizen · .wgt', icon: 'tv' },
@@ -83,6 +84,7 @@ const StoreView = (() => {
     T.loading = (async () => {
       try {
         T.settings = await SA().settings();
+        await Snaps.refresh();
         T.reg = await SA().registry();
         T.error = '';
         const repos = [...new Set(apps().flatMap((a) => plats(a).map((p) => p.repo)).filter(Boolean))];
@@ -252,8 +254,8 @@ const StoreView = (() => {
   }
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function renderList(tab) {
-    const list = filtered(tab);
-    const all = apps(), ups = all.filter((a) => ainfo(a).update).length, inst = all.filter((a) => ainfo(a).installed).length;
+    const list = filtered(tab), snaps = Snaps.cards(tab), n = list.length + snaps.length;
+    const all = apps(), ups = all.filter((a) => ainfo(a).update).length + Snaps.updates().length, inst = all.filter((a) => ainfo(a).installed).length + Snaps.installed().length;
     const ready = all.filter((a) => !ainfo(a).soon).length;
     const title = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : tab.startsWith('c:') ? (cats().find((c) => 'c:' + c.id === tab) || { name: tab.slice(2) }).name
       : tab.startsWith('p:') ? (PLAT[tab.slice(2)] || { label: tab.slice(2) }).label : 'All apps';
@@ -265,9 +267,10 @@ const StoreView = (() => {
     const offline = T.reg && T.reg.offline ? `<div class="st-warn">${ic('cloud')}Offline: showing the last saved list (${esc(T.reg.offline)})</div>` : '';
     const empty = tab === 'updates' ? ['All up to date', 'New versions show up here.', 'check'] : tab === 'installed' ? ['Nothing installed', 'Install an app from the Store.', 'bag'] : ['No results', 'Try another search.', 'search'];
     return `${hero}${offline}
-      <div class="page-head"><div><div class="eyebrow">Store</div><h1>${esc(title)}</h1><div class="sub">${plural(list.length, 'app')}</div></div>
+      <div class="page-head"><div><div class="eyebrow">Store</div><h1>${esc(title)}</h1><div class="sub">${plural(n, tab === 'all' && Snaps.searching() ? 'DotBase app' : 'app')}</div></div>
         <div class="btn-row">${tab === 'updates' && ups ? `<button class="btn primary" data-sv="update-all">${ic('refresh')}Update all</button>` : ''}<button class="btn" data-sv="refresh">${ic('refresh')}Refresh</button></div></div>
-      ${list.length ? `<div class="st-grid">${list.map(card).join('')}</div>` : `<div class="empty"><div class="big">${ic(empty[2])}</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}`;
+      ${n ? `<div class="st-grid">${list.map(card).join('')}${snaps.join('')}</div>` : tab === 'all' && Snaps.searching() ? '' : `<div class="empty"><div class="big">${ic(empty[2])}</div><h3>${empty[0]}</h3><p>${empty[1]}</p></div>`}
+      ${tab === 'all' ? Snaps.results() : ''}`;
   }
   function platBox(app, p, i) {
     const key = `${app.id}:${p.key}`;
@@ -339,7 +342,7 @@ const StoreView = (() => {
 
   function render(tab, el, ctx) {
     C = ctx; root = el; listen();
-    if (tab !== T.lastTab) { T.detail = null; T.lastTab = tab; }
+    if (tab !== T.lastTab) { T.detail = null; Snaps.close(); T.lastTab = tab; }
     if (!SA()) { el.innerHTML = `<div class="empty"><div class="big">${ic('bag')}</div><h3>The Store works in the desktop app</h3></div>`; return; }
     if (!T.loaded) {
       el.innerHTML = `<div class="st-wrap"><div class="st-loading"><div class="st-spin"></div>Loading the Store…</div></div>`;
@@ -347,7 +350,9 @@ const StoreView = (() => {
       return;
     }
     let html;
-    if (T.error && !T.reg) html = `<div class="empty"><div class="big">${ic('cloud')}</div><h3>Couldn't load the app list</h3><p>${esc(T.error)}</p><button class="btn" data-sv="refresh">${ic('refresh')}Try again</button></div>`;
+    if (Snaps.isOpen()) html = Snaps.detail();
+    else if (tab === 'snaps') html = Snaps.page();
+    else if (T.error && !T.reg && !(['installed', 'updates'].includes(tab) && Snaps.installed().length)) html = `<div class="empty"><div class="big">${ic('cloud')}</div><h3>Couldn't load the app list</h3><p>${esc(T.error)}</p><button class="btn" data-sv="refresh">${ic('refresh')}Try again</button></div>`;
     else if (tab === 'settings') html = renderSettings();
     else if (T.detail && apps().find((a) => a.id === T.detail)) html = renderDetail(apps().find((a) => a.id === T.detail));
     else html = renderList(tab);
@@ -356,6 +361,7 @@ const StoreView = (() => {
   }
 
   function bind(el) {
+    Snaps.bind(el);
     el.querySelectorAll('[data-open-app]').forEach((c) => c.onclick = (e) => {
       if (e.target.closest('button, a')) return;
       T.detail = c.dataset.openApp; rerender(); const m = document.getElementById('main'); if (m) m.scrollTop = 0;
@@ -372,7 +378,7 @@ const StoreView = (() => {
       try {
         if (v === 'back') { T.detail = null; rerender(); }
         else if (v === 'refresh') { T.loaded = false; T.tvLive = null; await load(true); rerender(); }
-        else if (v === 'update-all') { for (const a of apps()) for (const y of ainfo(a).ps) if (y.i.update) await act(a, y.p, 'update'); }
+        else if (v === 'update-all') { for (const a of apps()) for (const y of ainfo(a).ps) if (y.i.update) await act(a, y.p, 'update'); await Snaps.updateAll(); }
         else if (v === 'goto-settings') { T.detail = null; C.setTab('settings'); }
         else if (v === 'tv-scan') await tvScan();
         else if (v === 'token-save') { const t = val('stToken').trim(); if (!t) return C.toast('store', 'No token', 'Paste the token first.'); T.settings = await SA().setSettings({ token: t }); C.toast('store', 'Token saved', 'Refreshing the list…'); T.loaded = false; await load(true); rerender(); }
@@ -396,7 +402,7 @@ const StoreView = (() => {
   // ---------- sidebar / home ----------
   function tabs() {
     return [['all', 'All', 'bag'], ...cats().map((c) => ['c:' + c.id, c.name, c.icon || 'layers']),
-      ['p:linux', 'Computer', 'monitor'], ['p:tv', 'TV', 'tv'],
+      ['p:linux', 'Computer', 'monitor'], ['p:tv', 'TV', 'tv'], ...(Snaps.supported() ? [['snaps', 'Snap apps', 'globe']] : []),
       ['installed', 'Installed', 'check'], ['updates', 'Updates', 'refresh'], ['settings', 'Settings', 'settings']];
   }
   function counts() {
@@ -405,13 +411,13 @@ const StoreView = (() => {
     for (const c of cats()) o['c:' + c.id] = all.filter((a) => a.category === c.id).length;
     o['p:linux'] = all.filter((a) => plats(a).some((p) => p.key === 'linux')).length;
     o['p:tv'] = all.filter((a) => plats(a).some((p) => p.key === 'tv')).length;
-    o.installed = all.filter((a) => ainfo(a).installed).length || null;
-    o.updates = all.filter((a) => ainfo(a).update).length || null;
+    o.installed = all.filter((a) => ainfo(a).installed).length + Snaps.installed().length || null;
+    o.updates = all.filter((a) => ainfo(a).update).length + Snaps.updates().length || null;
     return o;
   }
   function homeCount() {
     if (!T.loaded) return 'Apps for PC & TV';
-    const ups = apps().filter((a) => ainfo(a).update).length;
+    const ups = apps().filter((a) => ainfo(a).update).length + Snaps.updates().length;
     return `${plural(apps().length, 'app')}${ups ? ` · ${plural(ups, 'update')}` : ''}`;
   }
   function sideFoot() {

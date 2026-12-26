@@ -149,7 +149,18 @@
       tvRemove: (id, tizenId) => invoke('store_tv_remove', { id, tizenId }),
       tvLaunch: (tizenId) => invoke('store_tv_launch', { tizenId }),
       testLog: (line) => invoke('store_test_log', { line }),
-      onProgress: (cb) => on('store-progress', cb)
+      onProgress: (cb) => on('store-progress', cb),
+      // Snap apps, through snapd (snaps.rs). Progress comes with onProgress too.
+      snap: {
+        status: () => invoke('snap_status'),
+        setup: () => invoke('snap_setup'),
+        installed: () => invoke('snap_installed'),
+        updates: () => invoke('snap_updates'),
+        categories: () => invoke('snap_categories'),
+        find: (text, category) => invoke('snap_find', { text, category }),
+        change: (key, name, action, classic) => invoke('snap_change', { key, name, action, classic: !!classic }),
+        open: (name) => invoke('snap_open', { name })
+      }
     },
     // DotBase Pdev: only files the user picks can be read; LibreOffice converts Office ↔ PDF.
     pdev: {

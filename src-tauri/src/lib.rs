@@ -15,6 +15,7 @@ mod net;
 mod pc;
 mod pdev;
 mod server;
+mod snaps;
 mod store;
 mod system;
 #[cfg(desktop)]
@@ -301,6 +302,14 @@ pub fn run() {
             appstore::store_tv_remove,
             appstore::store_tv_launch,
             appstore::store_test_log,
+            snaps::snap_status,
+            snaps::snap_setup,
+            snaps::snap_installed,
+            snaps::snap_updates,
+            snaps::snap_categories,
+            snaps::snap_find,
+            snaps::snap_change,
+            snaps::snap_open,
             pdev::pdev_pick,
             pdev::pdev_read,
             pdev::pdev_save,

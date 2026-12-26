@@ -207,7 +207,7 @@ fn home() -> PathBuf {
     crate::util::home().map(|p| p.into_os_string()).map(PathBuf::from).unwrap_or_default()
 }
 
-fn which(name: &str) -> Option<PathBuf> {
+pub(crate) fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file())
 }
@@ -251,7 +251,7 @@ fn safe_file_name(n: &str) -> bool {
     !n.is_empty() && n.len() <= 200 && !n.starts_with('.') && n.chars().all(|c| c.is_ascii_alphanumeric() || "-_.+ ".contains(c))
 }
 
-fn tail(text: &str, lines: usize) -> String {
+pub(crate) fn tail(text: &str, lines: usize) -> String {
     let all: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     all[all.len().saturating_sub(lines)..].join("\n")
 }
@@ -548,7 +548,7 @@ fn download(app: &AppHandle, dir: &Path, token: Option<&str>, id: &str, key: &st
 // ---------------------------------------------------------------------------------------------
 // Linux packages
 
-fn run_root(args: &[&str]) -> Res<()> {
+pub(crate) fn run_root(args: &[&str]) -> Res<()> {
     if which("pkexec").is_none() && !Path::new("/usr/bin/pkexec").exists() {
         return Err("pkexec not found (sudo apt install pkexec)".into());
     }
@@ -669,7 +669,7 @@ fn tv_install_file(sdb: &Path, tizen: Option<&Path>, serial: &str, file: &Path, 
 // ---------------------------------------------------------------------------------------------
 // Commands for the page
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
     tauri::async_runtime::spawn_blocking(work).await.map_err(err)?
 }
 
