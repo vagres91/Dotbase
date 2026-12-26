@@ -169,6 +169,10 @@
 :root[data-platform="ios"] .lk-saver { flex-wrap: wrap; }
 :root[data-platform="ios"] .lk-saver .lk-url { flex: 1 1 calc(100% - 40px); min-width: 0; }
 :root[data-platform="ios"] .lk-saver .lk-cat { flex: 1 1 auto; min-width: 0; }
+/* IPTV: the buttons of the channel that plays go under its name */
+:root[data-platform="ios"] .tv-now { flex-wrap: wrap; }
+:root[data-platform="ios"] .tv-now-m { flex: 1 1 calc(100% - 60px); }
+:root[data-platform="ios"] .tv-now .icon-btn { flex: 1; }
 /* IPTV channel-list cards: buttons wrap under the name */
 :root[data-platform="ios"] .tv-list { flex-wrap: wrap; }
 :root[data-platform="ios"] .tv-list-m { flex: 1 1 calc(100% - 60px); }

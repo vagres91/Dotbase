@@ -190,9 +190,9 @@ async function paintPcLibrary(bg, st) {
     const b = e.currentTarget; b.disabled = true;
     try {
       const n = await api.pcIptvImport();
-      toast('iptv', n ? `${n} channel list${n > 1 ? 's' : ''} copied` : 'IPTV lists are up to date', '');
-      if (n && window.IptvView && IptvView.reload) { await IptvView.reload(); if (S.view === 'iptv' || S.view === 'home') render(); }
-    } catch (err) { toast('iptv', 'Could not copy the lists', String(err)); }
+      toast('tv', n ? `${n} channel list${n > 1 ? 's' : ''} copied` : 'IPTV lists are up to date', '');
+      if (n && window.IptvView && IptvView.reload) { await IptvView.reload(); if (S.view === 'tv' || S.view === 'home') render(); }
+    } catch (err) { toast('tv', 'Could not copy the lists', String(err)); }
     b.disabled = false;
   };
   box.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { PC.tab = b.dataset.t; box.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); paintPcList(box); });

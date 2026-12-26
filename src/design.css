@@ -57,7 +57,6 @@ body[data-cat="music"] { --accent: var(--music); }
 body[data-cat="tv"] { --accent: var(--tv); }
 body[data-cat="photos"] { --accent: var(--media); }
 body[data-cat="star"] { --accent: var(--star); }
-body[data-cat="iptv"] { --accent: var(--iptv); }
 body[data-cat="link"] { --accent: var(--link); }
 body[data-cat="store"] { --accent: #e2449a; --accent-soft: rgba(226, 68, 154, .15); --on-accent: #fff; }
 body[data-cat="pdev"] { --accent: #f2b01e; --accent-soft: rgba(242, 176, 30, .15); --on-accent: #1a1200; }
@@ -373,7 +372,7 @@ input[type=range] { background-color: var(--seam-3); }
   border-radius: 50%; box-shadow: none; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.tv-player.idle { background: radial-gradient(80% 120% at 50% 110%, color-mix(in srgb, var(--iptv) 18%, transparent), transparent 65%), var(--hull); }
+.tv-player.idle { background: radial-gradient(80% 120% at 50% 110%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%), var(--hull); }
 .flash-mini, .fc-face.back { background: radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--edu) 16%, transparent), transparent 60%), var(--hull); }
 .pbar { background: var(--night-in); border-color: var(--seam-2); }
 .pbar i { background: var(--edu); }

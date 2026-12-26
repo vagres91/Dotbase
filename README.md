@@ -4,10 +4,9 @@ All your media in one app on your computer: music, movies and series, photos, co
 
 ## What you can do
 - **Music:** your songs, albums and playlists, with lyrics, smart mixes and a mini player.
-- **TV:** movies and series with posters, subtitles, "continue watching" and the next episode.
+- **TV:** movies and series with posters, subtitles, "continue watching" and the next episode, plus live **IPTV** with your channel lists, groups and favorites.
 - **Media:** your photos and videos on a timeline, on a map and in "On this day" memories.
 - **Edu:** your courses with progress, notes, a focus timer and flashcards.
-- **IPTV:** your channel lists, groups and favorites.
 - **Star:** tonight's sky, Moon phases and when the space station flies over you.
 - **Link:** pages you save to read later, with a private Secret folder.
 - **Store:** install more DotBase apps on your computer or Samsung TV in one click.

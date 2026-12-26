@@ -30,7 +30,7 @@ Separate apps (`--app music` etc.) and iPhone have no rail.
 | seam / 2 / 3 (borders) | ink at 6% / 10% / 16% | #14161e at 6 / 10 / 16% | .white.opacity(0.06 / 0.10 / 0.16) |
 | ink / haze / ash / fog (text) | #ecedf2 / #9a9fb0 / #646a7b / #444a58 | #14161e / #596077 / #8b91a5 / #b4b9c7 | |
 
-Worlds: edu #2f93d6, music #ff5b37, tv #8b4af0, media #19c0e6, star #5d67ee, link #6a2ae0, iptv #e5242f,
+Worlds: edu #2f93d6, music #ff5b37, tv #8b4af0, media #19c0e6, star #5d67ee, link #6a2ae0,
 store #e2449a, pdev #f2b01e. A world's colour is the accent only inside that world.
 
 Radius: 6 / 10 / 14 / 20 (circles for icon holders). Spacing unit 4px.
