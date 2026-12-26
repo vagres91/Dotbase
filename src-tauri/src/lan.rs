@@ -50,6 +50,36 @@ pub fn queue_phone_cmd(cmd: String) {
         }
     }
 }
+
+/// Commands for each TV (by the id it made for itself). A TV picks them up on its next
+/// /api/tv/sync; what a TV that is off didn't take in time is dropped, not played later.
+static TV_CMDS: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
+const TV_CMD_TTL: Duration = Duration::from_secs(8);
+
+pub fn queue_tv_cmd(id: String, cmd: String) {
+    if let Ok(mut q) = TV_CMDS.lock() {
+        q.retain(|(_, _, at)| at.elapsed() < TV_CMD_TTL);
+        if cmd.starts_with("seek:") {
+            q.retain(|(i, c, _)| *i != id || !c.starts_with("seek:"));
+        }
+        if q.len() < 50 {
+            q.push((id, cmd, Instant::now()));
+        }
+    }
+}
+
+fn take_tv_cmds(id: &str) -> Vec<String> {
+    let Ok(mut q) = TV_CMDS.lock() else { return Vec::new() };
+    let mut mine = Vec::new();
+    q.retain(|(i, c, at)| {
+        if i == id && at.elapsed() < TV_CMD_TTL {
+            mine.push(c.clone());
+        }
+        i != id && at.elapsed() < TV_CMD_TTL
+    });
+    mine
+}
+
 /// TV pairing (DB Music on a Samsung TV): codes the user told DotBase to accept, in Settings or by
 /// scanning the TV's QR code with the phone. A code works once, for 3 minutes.
 static PAIRS: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
@@ -420,7 +450,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
     // the PIN only opens the browser remote page.
     let account_only = matches!(
         path.as_str(),
-        "/api/hello" | "/api/sync" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
+        "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
             | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv"
     ) || path.starts_with("/l/");
     if account_only {
@@ -447,8 +477,9 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
         ("GET", "/api/hello") => send_json(
             &mut out,
             // `tvApi`: DotBase TV checks it before using /api/fav, /api/plays and /t/<id> (1), and
-            // /api/progress, /api/edu/flash, /api/link, /l/<id>, /api/store, video frames (2).
-            &json!({ "app": "DotBase", "version": env!("CARGO_PKG_VERSION"), "name": host_name(), "upload": true, "tvApi": 2,
+            // /api/progress, /api/edu/flash, /api/link, /l/<id>, /api/store, video frames (2),
+            // /api/tv/sync (3).
+            &json!({ "app": "DotBase", "version": env!("CARGO_PKG_VERSION"), "name": host_name(), "upload": true, "tvApi": 3,
                 "account": shared.app.state::<Core>().store.account().map(|a| a.0).unwrap_or_default(),
                 // Every address the phone can use: home Wi-Fi first, then Tailscale (from anywhere).
                 "addrs": addresses(shared.port) }),
@@ -493,6 +524,17 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
             }
             let cmds: Vec<String> = PHONE_CMDS.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
             send_json(&mut out, &json!({ "now": now_json(&shared.app), "cmds": cmds }))
+        }
+        // A TV, every second or two: what it plays (its row in Devices), and it gets back the
+        // commands pressed there.
+        ("POST", "/api/tv/sync") => {
+            let tv: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let id = tv["id"].as_str().unwrap_or("").to_string();
+            if id.is_empty() || id.len() > 64 {
+                return send(&mut out, "400 Bad Request", "application/json", b"{\"error\":\"id\"}", "");
+            }
+            let _ = shared.app.emit("tv-state", tv);
+            send_json(&mut out, &json!({ "cmds": take_tv_cmds(&id) }))
         }
         ("POST", "/api/cmd") => {
             let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
@@ -1090,6 +1132,17 @@ fn library_json(app: &AppHandle) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tv_commands_go_to_their_tv_once() {
+        super::queue_tv_cmd("tv-a".into(), "toggle".into());
+        super::queue_tv_cmd("tv-b".into(), "next".into());
+        super::queue_tv_cmd("tv-a".into(), "seek:10".into());
+        super::queue_tv_cmd("tv-a".into(), "seek:42".into());
+        assert_eq!(super::take_tv_cmds("tv-a"), vec!["toggle", "seek:42"]);
+        assert!(super::take_tv_cmds("tv-a").is_empty());
+        assert_eq!(super::take_tv_cmds("tv-b"), vec!["next"]);
+    }
 
     #[test]
     fn helpers() {

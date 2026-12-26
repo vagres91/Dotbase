@@ -82,6 +82,8 @@
     onRemotePlay: (cb) => on('remote-play', cb),
     onPhoneState: (cb) => on('phone-state', cb),
     phoneCmd: (cmd) => invoke('phone_cmd', { cmd }),
+    onTvState: (cb) => on('tv-state', cb),
+    tvCmd: (id, cmd) => invoke('tv_cmd', { id, cmd }),
     nowPlaying: (track) => invoke('now_playing', { track }),
     nowPlayingConfig: (config) => invoke('now_playing_config', { config }),
     nowPlayingStatus: () => invoke('now_playing_status'),

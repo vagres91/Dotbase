@@ -83,6 +83,7 @@ async function init() {
   api.onMediaKey(mediaKey);
   if (api.onRemotePlay) api.onRemotePlay(remotePlay);
   if (api.onPhoneState) api.onPhoneState(onPhoneState);
+  if (api.onTvState) api.onTvState(onTvState);
   initNowPlaying();
   LinkView.setContext(linkCtx());
   IptvView.setContext(linkCtx());
@@ -581,7 +582,7 @@ function renderPlayer() {
       <button data-p="next" title="Next">${icon('next')}</button>
       <button class="${P.repeat ? 'on' : ''}" data-p="repeat" title="Repeat">${icon('repeat')}</button></div>
       <div class="bar"><span id="pCur">0:00</span><input type="range" id="pSeek" min="0" max="1000" value="0"><span id="pDur">${fmtTime(t.duration)}</span></div></div>
-    <div class="vol"><button class="exp ${SL.mode ? 'on' : ''}" data-p="sleep" title="Sleep timer">${icon('moon')}</button><button class="exp" data-p="sound" title="Crossfade &amp; equalizer">${icon('sliders')}</button><button class="exp ${phoneSeen() ? 'on' : ''}" data-p="devices" title="Devices — play on this computer or the iPhone">${icon('phone')}</button>${window.__TAURI__ ? `<button class="exp" data-p="mini" title="Mini player">${icon('minimize')}</button>` : ''}<button class="exp" data-p="expand" title="${FP.open ? 'Close full player' : 'Open full player'}">${icon(FP.open ? 'chevDown' : 'maximize')}</button>${icon('volume')}<input type="range" id="pVol" min="0" max="100" value="${Math.round(userVol() * 100)}" style="--p:${userVol() * 100}%"></div>`;
+    <div class="vol"><button class="exp ${SL.mode ? 'on' : ''}" data-p="sleep" title="Sleep timer">${icon('moon')}</button><button class="exp" data-p="sound" title="Crossfade &amp; equalizer">${icon('sliders')}</button><button class="exp ${phoneSeen() || TV.list.some(tvSeen) ? 'on' : ''}" data-p="devices" title="Devices — play on this computer, the iPhone or the TV">${icon('phone')}</button>${window.__TAURI__ ? `<button class="exp" data-p="mini" title="Mini player">${icon('minimize')}</button>` : ''}<button class="exp" data-p="expand" title="${FP.open ? 'Close full player' : 'Open full player'}">${icon(FP.open ? 'chevDown' : 'maximize')}</button>${icon('volume')}<input type="range" id="pVol" min="0" max="100" value="${Math.round(userVol() * 100)}" style="--p:${userVol() * 100}%"></div>`;
   $$('[data-p]', el).forEach(b => b.onclick = (e) => {
     e.stopPropagation();
     const k = b.dataset.p;
@@ -690,7 +691,24 @@ setInterval(() => {
   if (!phoneActive()) renderPlayer(); else updatePhoneBar();
 }, 500);
 
-// ---------- Devices: this computer and the iPhone (DB Music), controlled from here ----------
+// ---------- TVs as devices (DB Music on the TV) ----------
+// A signed-in TV reports what it plays every second or two (tv-state). TVs seen once stay in the
+// list, so a TV that is off shows as off instead of disappearing.
+const TV = { list: (() => { try { return JSON.parse(localStorage.getItem('db.tvs')) || []; } catch { return []; } })().map(t => ({ id: t.id, name: t.name, s: null, at: 0 })) };
+function tvSeen(t) { return !!t.s && Date.now() - t.at < 8000; }
+function onTvState(s) {
+  let t = TV.list.find(x => x.id === s.id);
+  if (!t) {
+    // the app installed again on the same TV gets a new id: it takes the old, silent row over
+    TV.list = TV.list.filter(x => x.name !== s.name || tvSeen(x)).slice(-5);
+    TV.list.push(t = { id: s.id });
+  }
+  const changed = t.name !== s.name;
+  t.name = s.name || 'TV'; t.s = s; t.at = Date.now();
+  if (changed) try { localStorage.setItem('db.tvs', JSON.stringify(TV.list.map(x => ({ id: x.id, name: x.name })))); } catch {}
+}
+
+// ---------- Devices: this computer, the iPhone and the TV (DB Music), controlled from here ----------
 function phoneSeen() { return !!(PH.s && Date.now() - PH.at < 6000); }
 function pathId(p) {
   const bytes = new TextEncoder().encode(p);
@@ -709,15 +727,28 @@ function openDevicesModal() {
     const ctl = (who, playing) => `<button class="btn" data-d="${who}:prev" title="Previous">${icon('prev')}</button><button class="btn" data-d="${who}:toggle" title="Play / pause">${icon(playing ? 'pause' : 'play')}</button><button class="btn" data-d="${who}:next" title="Next">${icon('next')}</button>`;
     const deskSub = t ? `${deskPlaying ? 'Playing' : 'Paused'} · ${esc(t.title || '')}${t.artist ? ' — ' + esc(t.artist) : ''}` : 'Nothing playing';
     const phoneSub = !seen ? 'Not connected' : (s.active ? `${s.playing ? 'Playing' : 'Paused'} · ${esc(s.title || '')}${s.artist ? ' — ' + esc(s.artist) : ''}` : 'Connected · idle');
+    const tvs = TV.list.length ? TV.list : [{ id: '', name: 'Samsung TV', s: null, at: 0 }];
+    const tvRows = tvs.map(v => {
+      const on = tvSeen(v), x = v.s || {};
+      const sub = !on ? (v.id ? 'Off · open DB Music on the TV' : 'Not connected')
+        : x.active ? `${x.playing ? 'Playing' : 'Paused'} · ${esc(x.title || '')}${x.artist ? ' — ' + esc(x.artist) : ''}` : 'Connected · idle';
+      return row('tvset', v.name, sub, on && x.active && x.playing, on && x.active ? ctl('tv/' + v.id, x.playing) : '');
+    }).join('');
+    const tvOn = tvs.filter(tvSeen), many = tvOn.length > 1;
+    const tvActs = tvOn.map(v => (t ? `<button class="btn" data-d="toTv:${esc(v.id)}">${icon('tvset')}Play on ${esc(many ? v.name : 'TV')}</button>` : '')
+      + (v.s.active ? `<button class="btn" data-d="fromTv:${esc(v.id)}">${icon('monitor')}Bring from ${esc(many ? v.name : 'TV')}</button>` : '')).join('');
     body.innerHTML = `<h2>Devices</h2><div class="sub">Pick where the music plays. It moves over from the same second.</div>
       <div class="dev-list">
         ${row('monitor', 'This computer', deskSub, deskPlaying, t ? ctl('desk', deskPlaying) : '')}
+        ${tvRows}
         ${row('phone', (s.device || 'iPhone'), phoneSub, phonePlaying, seen && s.active ? ctl('phone', s.playing) : '')}
       </div>
       <div class="actions">
         ${seen && t ? `<button class="btn" data-d="toPhone">${icon('phone')}Play on iPhone</button>` : ''}
         ${seen && s.active && s.title ? `<button class="btn" data-d="toDesk">${icon('monitor')}Play here</button>` : ''}
+        ${tvActs}
         <button class="btn primary" data-d="close">Close</button></div>
+      ${TV.list.length ? '' : `<div class="hint" style="margin-top:10px">TV: open DB Music on the TV and sign in once with this computer's profile name and password. Phone access must be on, same network.</div>`}
       ${seen ? '' : `<div class="hint" style="margin-top:10px">Open DB Music on the iPhone and sign in with this computer's account. Phone access must be on (Settings → Phone access), same Wi-Fi.</div>`}`;
     $$('[data-d]', body).forEach(b => b.onclick = () => {
       const k = b.dataset.d;
@@ -731,11 +762,24 @@ function openDevicesModal() {
         bg.remove(); return;
       }
       if (k === 'toDesk') { api.phoneCmd('handoff'); toast('music', 'iPhone', 'Moving the music to this computer…'); bg.remove(); return; }
+      if (k.startsWith('toTv:')) {
+        const t2 = P.queue[P.idx]; if (!t2) return;
+        const a2 = audio();
+        api.tvCmd(k.slice(5), 'takeover:' + pathId(t2.path) + ':' + (a2.currentTime || 0).toFixed(1));
+        a2.pause();
+        toast('music', 'TV', 'Moving the music to the TV…');
+        bg.remove(); return;
+      }
+      if (k.startsWith('fromTv:')) { api.tvCmd(k.slice(7), 'handoff'); toast('music', 'TV', 'Moving the music to this computer…'); bg.remove(); return; }
       const [who, cmd] = k.split(':');
       if (who === 'desk') {
         const a2 = audio();
         if (cmd === 'toggle') a2.paused ? a2.play() : a2.pause();
         if (cmd === 'next') nextTrack(); if (cmd === 'prev') prevTrack();
+      } else if (who.startsWith('tv/')) {
+        const v = TV.list.find(x => x.id === who.slice(3));
+        if (cmd === 'toggle' && v && v.s) v.s = { ...v.s, playing: !v.s.playing };
+        api.tvCmd(who.slice(3), cmd);
       } else {
         if (cmd === 'toggle' && PH.s) { PH.s = { ...PH.s, position: phonePos(), playing: !PH.s.playing }; PH.at = Date.now(); }
         api.phoneCmd(cmd);

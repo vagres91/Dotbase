@@ -711,6 +711,12 @@ pub fn phone_cmd(cmd: String) {
     lan::queue_phone_cmd(cmd);
 }
 
+/// Devices: a button pressed for a TV (play/pause/next/…, takeover, handoff).
+#[tauri::command]
+pub fn tv_cmd(id: String, cmd: String) {
+    lan::queue_tv_cmd(id, cmd);
+}
+
 /// Only the address and the account name: the password is typed on the phone once.
 fn app_link(app: &AppHandle, url: &str) -> String {
     let name = app.state::<Core>().store.account().map(|a| a.0).unwrap_or_default();

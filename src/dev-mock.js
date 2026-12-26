@@ -146,7 +146,7 @@
     fileUrl: (p) => { const all = [...music, ...tv, ...photos, ...edu]; const it = all.find(x => x.path === p); return it && it.thumb ? it.thumb : 'about:blank'; },
     saveProfile: async (p) => ({ name: p.name, email: p.email, avatar: p.avatar || '', hasPassword: !!p.password }), saveImage: async (n, d) => d,
     videoPrepare: async () => ({ ok: false, error: 'no-ffmpeg' }), thumbFF: async () => null, imagePrepare: async () => null,
-    onTranscodeProgress: () => {}, onMediaKey: (cb) => { window.__mediaKey = cb; }, onRemotePlay: () => {}, onPhoneState: () => {}, phoneCmd: async () => {},
+    onTranscodeProgress: () => {}, onMediaKey: (cb) => { window.__mediaKey = cb; }, onRemotePlay: () => {}, onPhoneState: () => {}, phoneCmd: async () => {}, onTvState: (cb) => { window.__tvState = cb; }, tvCmd: async (id, cmd) => { (window.__tvCmds = window.__tvCmds || []).push([id, cmd]); },
     nowPlaying: async (t) => { window.__np = t; }, nowPlayingConfig: async () => ({ discord: 'waiting' }), nowPlayingStatus: async () => ({ discord: 'waiting' }),
     subtitlesList: async () => ({ files: [{ path: 'demo.srt', lang: 'tr', label: 'tr', format: 'srt' }], embedded: [{ stream: 0, lang: 'eng', title: 'English' }] }), subtitleExtract: async () => null,
     mediaDuplicates: async () => [[photos[1].path, photos[30].path], [photos[2].path, photos[40].path, photos[50].path]], trashFiles: async (p) => p.length,

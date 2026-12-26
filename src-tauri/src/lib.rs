@@ -274,6 +274,7 @@ pub fn run() {
             commands::lan_set,
             commands::lan_pair,
             commands::phone_cmd,
+            commands::tv_cmd,
             commands::mini_open,
             commands::mini_close,
             commands::show_main,
