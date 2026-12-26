@@ -1,7 +1,7 @@
 name: Release
 
 # Bir tag push'layinca (ornek: git tag v3.9.0 && git push origin v3.9.0)
-# Linux (deb + AppImage) ve Windows (NSIS setup exe) ayni anda derlenir
+# Linux (deb) ve Windows (NSIS setup exe) ayni anda derlenir
 # ve ayni GitHub Release'e yuklenir.
 on:
   push:
@@ -17,7 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux icin: platform ubuntu-22.04, bundles deb,appimage (3.8 ile acilacak)
+          - platform: ubuntu-22.04
+            bundles: deb
           - platform: windows-latest
             bundles: nsis
     runs-on: ${{ matrix.platform }}
@@ -50,6 +51,6 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'DotBase v__VERSION__'
-          releaseBody: 'Windows setup exe.'
+          releaseBody: 'Windows setup exe, Linux deb.'
           releaseDraft: false
           args: --bundles ${{ matrix.bundles }}
