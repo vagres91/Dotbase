@@ -872,12 +872,13 @@ function renderFull() {
   if (FP.lastPath !== t.path) {
     FP.lastPath = t.path;
     $('#fpCover').innerHTML = art(t);
+    if (FP.tab === 'lyrics') $('#fpList').scrollTop = 0;
     LY.cur = -1; lyricsLoad(t);
     $('#fpMeta').innerHTML = `<div class="fp-title-row"><h2>${esc(t.title || t.name)}</h2>${favBtn(t.path, 'fp-fav')}</div><p><span class="fp-artist" data-fp-artist="${esc(t.artist || 'Unknown Artist')}" title="Open artist page">${esc(t.artist || 'Unknown Artist')}</span>${t.album ? ' · ' + esc(t.album) : ''}${t.year ? ' · ' + esc(t.year) : ''}</p>`;
     paletteFor(t).then(cols => { if (P.queue[P.idx] === t) applyPalette(cols); });
   }
-  if (FP.tab === 'lyrics' && LY.state !== 'ok') FP.tab = 'queue';
-  $('#fpTabLy').classList.toggle('off', LY.state !== 'ok');
+  // The chosen tab stays on song change: Lyrics waits for (or says there are none for) the new song.
+  $('#fpTabLy').classList.toggle('off', LY.state !== 'ok' && FP.tab !== 'lyrics');
   $$('.fp-tabs button', FP.el).forEach(b => b.classList.toggle('on', b.dataset.fpTab === FP.tab));
   updateSleepUI();
   const list = $('#fpList');

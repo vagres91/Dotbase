@@ -695,6 +695,7 @@ select.sel { height: 42px; width: 100%; border-radius: 10px; background: var(--b
 
 /* ===== Sözler ===== */
 .fp-tabs button.off { opacity: .28; pointer-events: none; }
+.fp-ly-empty { padding: 72px 14px; text-align: center; font-size: 15px; color: rgba(255,255,255,.55); }
 .fp-ly { padding: 24px 14px 40vh; }
 .fp-ly p { font-size: 22px; font-weight: 700; line-height: 1.35; margin: 0 0 14px; color: rgba(255,255,255,.9); }
 .fp-ly p.gap { margin-bottom: 6px; }
@@ -797,6 +798,7 @@ select.sel { height: 42px; width: 100%; border-radius: 10px; background: var(--b
 :root[data-theme="light"] .fp .btn { background: rgba(255,255,255,.7); border-color: rgba(20,22,30,.14); color: #14161e; }
 :root[data-theme="light"] .fp-fav { color: rgba(20,22,30,.6); }
 :root[data-theme="light"] .fp-fav.on { color: var(--music); }
+:root[data-theme="light"] .fp-ly-empty { color: rgba(20,22,30,.55); }
 :root[data-theme="light"] .fp-ly p { color: rgba(20,22,30,.92); }
 :root[data-theme="light"] .fp-ly.synced p { color: rgba(20,22,30,.32); transition: color .35s, transform .45s cubic-bezier(.2,.8,.2,1); }
 :root[data-theme="light"] .fp-ly.synced p:hover { color: rgba(20,22,30,.7); }

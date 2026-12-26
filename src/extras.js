@@ -159,6 +159,7 @@ async function lyricsLoad(t) {
   renderFull();
 }
 function lyricsHTML() {
+  if (LY.state !== 'ok') return `<div class="fp-ly-empty">${LY.state === 'loading' ? 'Looking for the lyrics…' : 'No lyrics for this song'}</div>`;
   return `<div class="fp-ly ${LY.synced ? 'synced' : 'plain'}">${LY.lines.map((l, i) => `<p data-ly="${i}" class="${l.text ? '' : 'gap'}">${l.text ? esc(l.text) : '&nbsp;'}</p>`).join('')}</div>`;
 }
 function lyricsTick(time) {
