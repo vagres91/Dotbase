@@ -193,6 +193,7 @@ pub fn run() {
             use_root(app.handle())?;
             pc::load(app.handle());
             tray::setup(app.handle());
+            pdev::guard_close(app.handle());
             commands::lan_autostart(app.handle());
             Ok(())
         })
@@ -305,6 +306,9 @@ pub fn run() {
             pdev::pdev_read,
             pdev::pdev_save,
             pdev::pdev_save_copy,
+            pdev::pdev_write,
+            pdev::pdev_temp,
+            pdev::pdev_unsaved,
             pdev::pdev_pick_dir,
             pdev::pdev_write_in,
             pdev::pdev_tools,
