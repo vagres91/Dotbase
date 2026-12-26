@@ -46,7 +46,7 @@ pub fn open_mini(app: &AppHandle) -> Res<()> {
     Ok(())
 }
 
-fn close_to_tray(app: &AppHandle) -> bool {
+pub fn close_to_tray(app: &AppHandle) -> bool {
     app.state::<Core>()
         .store
         .public_state()
@@ -98,7 +98,7 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
             "mini" => {
                 let _ = open_mini(app);
             }
-            "quit" => app.exit(0),
+            "quit" => crate::pdev::quit(app),
             key @ ("toggle" | "next" | "prev") => {
                 let _ = app.emit_to("main", "media-key", key);
             }

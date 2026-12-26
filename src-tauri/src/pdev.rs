@@ -1,26 +1,28 @@
 //! DotBase Pdev — PDF, Word and Excel tools.
 //!
-//! The page does the PDF work itself (pdf-lib, pdf.js) and reads Word / Excel files (mammoth, SheetJS).
+//! The page does the PDF work itself (pdf-lib, pdf.js) and edits Word / Excel files (JSZip, SheetJS).
 //! Rust only moves files: the system file picker, reading a file the user picked, saving with the
 //! system save dialog, and converting between Office formats and PDF with LibreOffice (if installed).
-//! Only files the user picked (or Pdev made) can be read: nothing else on the disk is reachable.
+//! Only files the user picked (or Pdev made) can be read or changed: nothing else on the disk is reachable.
 
 use crate::util::{err, random_hex, Res};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
     fs,
+    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Mutex,
 };
-use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Manager, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 pub struct Pdev {
     allowed: Mutex<HashSet<PathBuf>>,
     dirs: Mutex<HashSet<PathBuf>>,
     startup: Mutex<Vec<PathBuf>>,
+    unsaved: Mutex<Vec<String>>,
     work: PathBuf,
 }
 
@@ -53,7 +55,7 @@ impl Pdev {
         let _ = fs::remove_dir_all(&work); // converted files from an earlier run
         let startup = startup_files();
         let allowed: HashSet<PathBuf> = startup.iter().cloned().collect();
-        Self { allowed: Mutex::new(allowed), dirs: Mutex::new(HashSet::new()), startup: Mutex::new(startup), work }
+        Self { allowed: Mutex::new(allowed), dirs: Mutex::new(HashSet::new()), startup: Mutex::new(startup), unsaved: Mutex::new(Vec::new()), work }
     }
     fn allow(&self, p: &Path) {
         if let Ok(mut a) = self.allowed.lock() {
@@ -178,6 +180,107 @@ pub async fn pdev_save_copy(app: AppHandle, path: String) -> Res<Option<Value>> 
         Ok(Some(file_info(&dst)))
     })
     .await
+}
+
+/// Replaces a file in one step, so a crash or a full disk never leaves half a document behind.
+fn replace_file(path: &Path, bytes: &[u8]) -> Res<()> {
+    let target = path.canonicalize().map_err(err)?; // a link keeps pointing at the real file
+    let meta = fs::metadata(&target).map_err(err)?;
+    if meta.permissions().readonly() {
+        return Err("This file is read-only. Use Save as".into());
+    }
+    let dir = target.parent().ok_or("Can't save there")?;
+    let tmp = dir.join(format!(".pdev-{}.tmp", random_hex(6)?));
+    let done = fs::File::create(&tmp)
+        .and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()))
+        .and_then(|_| fs::set_permissions(&tmp, meta.permissions()))
+        .and_then(|_| fs::rename(&tmp, &target));
+    if let Err(e) = done {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Couldn't save: {e}"));
+    }
+    Ok(())
+}
+
+/// Saves an edited document over the file the user opened.
+#[tauri::command]
+pub async fn pdev_write(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<Value> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No file data".into());
+    };
+    let bytes = bytes.clone();
+    let path = header(&request, "x-path");
+    blocking(move || {
+        let p = app.state::<Pdev>().checked(&path)?;
+        replace_file(&p, &bytes)?;
+        Ok(file_info(&p))
+    })
+    .await
+}
+
+/// Puts an edited document that is not saved yet into Pdev's own folder, so LibreOffice can convert it.
+#[tauri::command]
+pub async fn pdev_temp(app: AppHandle, request: tauri::ipc::Request<'_>) -> Res<Value> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No file data".into());
+    };
+    let bytes = bytes.clone();
+    let name = clean_name(&header(&request, "x-name"));
+    blocking(move || {
+        let st = app.state::<Pdev>();
+        let dir = st.work.join(random_hex(6)?);
+        fs::create_dir_all(&dir).map_err(err)?;
+        let p = dir.join(&name);
+        fs::write(&p, &bytes).map_err(err)?;
+        st.allow(&p);
+        Ok(file_info(&p))
+    })
+    .await
+}
+
+/// The page tells which open documents have changes that are not saved.
+#[tauri::command]
+pub fn pdev_unsaved(app: AppHandle, names: Vec<String>) {
+    if let Ok(mut u) = app.state::<Pdev>().unsaved.lock() {
+        *u = names;
+    }
+}
+
+/// Leaves DotBase, but asks first when a document has unsaved changes.
+pub fn quit(app: &AppHandle) {
+    let names = app.state::<Pdev>().unsaved.lock().map(|u| u.clone()).unwrap_or_default();
+    if names.is_empty() {
+        app.exit(0);
+        return;
+    }
+    let handle = app.clone();
+    app.dialog()
+        .message(format!("{} has changes that are not saved. Close without saving?", names.join(", ")))
+        .title("DotBase Pdev")
+        .buttons(MessageDialogButtons::OkCancelCustom("Close without saving".into(), "Keep editing".into()))
+        .show(move |close| {
+            if close {
+                handle.exit(0);
+            }
+        });
+}
+
+/// Closing the window with unsaved documents asks first.
+pub fn guard_close(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let handle = app.clone();
+    w.on_window_event(move |event| {
+        let WindowEvent::CloseRequested { api, .. } = event else { return };
+        let unsaved = handle.state::<Pdev>().unsaved.lock().map(|u| !u.is_empty()).unwrap_or(false);
+        #[cfg(desktop)]
+        let hides = crate::tray::close_to_tray(&handle);
+        #[cfg(mobile)]
+        let hides = false;
+        if unsaved && !hides {
+            api.prevent_close();
+            quit(&handle);
+        }
+    });
 }
 
 /// Picks a folder for tools that make several files (Split, PDF → images).
@@ -432,6 +535,19 @@ mod tests {
         assert_eq!(clean_name(""), "file");
         assert_eq!(percent_decode("Merged%20file.pdf"), "Merged file.pdf");
         assert_eq!(percent_decode("%C3%A7.pdf"), "ç.pdf");
+    }
+
+    #[test]
+    fn replaces_whole_file() {
+        let dir = std::env::temp_dir().join("pdev-replace-test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a.docx");
+        fs::write(&f, b"a long first version").unwrap();
+        replace_file(&f, b"new").unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"new");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1); // no leftovers
+        assert!(replace_file(&dir.join("missing.docx"), b"x").is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 // ================= DotBase Pdev =================
-// PDF, Word and Excel tools. PDF work happens right here (pdf-lib, pdf.js); Word is read with
-// mammoth, Excel / CSV with SheetJS; Office ↔ PDF conversions use LibreOffice through Rust.
+// PDF, Word and Excel tools. PDF work happens right here (pdf-lib, pdf.js). The editors are in
+// pdev-pdf.js, pdev-word.js and pdev-excel.js; Office ↔ PDF conversions use LibreOffice through Rust.
 // Files are only read when the user picks them, and saved where the user chooses.
 const PdevView = (() => {
   const P = { cur: null, st: {}, recent: [], lo: undefined, busy: '', lastTab: null, started: false, def: null };
@@ -13,6 +13,7 @@ const PdevView = (() => {
 
   const TOOLS = [
     { id: 'view', group: 'pdf', name: 'Read a PDF', desc: 'Open a PDF and read it here, page by page.', icon: 'eye', g: ['#f2b01e', '#9a5f08'] },
+    { id: 'edit', group: 'pdf', name: 'Edit a PDF', desc: 'Change text, add text, highlight, draw or sign.', icon: 'pencil', g: ['#f2b01e', '#9a5f08'] },
     { id: 'merge', group: 'pdf', name: 'Merge PDFs', desc: 'Join several PDFs into one, in the order you choose.', icon: 'layers', g: ['#e8a10f', '#7a4a05'] },
     { id: 'organize', group: 'pdf', name: 'Organize pages', desc: 'Rotate, delete, reorder or pull out pages.', icon: 'grip', g: ['#ff8a4c', '#a8361e'] },
     { id: 'split', group: 'pdf', name: 'Split PDF', desc: 'One file per page, or ranges like 1-3, 5.', icon: 'scissors', g: ['#e5484d', '#7a1a20'] },
@@ -21,9 +22,9 @@ const PdevView = (() => {
     { id: 'watermark', group: 'pdf', name: 'Watermark', desc: 'Stamp a text across every page.', icon: 'stamp', g: ['#8b4af0', '#3d1d75'] },
     { id: 'pdf2img', group: 'pdf', name: 'PDF to images', desc: 'Save every page as a PNG picture.', icon: 'photos', g: ['#22c58b', '#0d5c40'] },
     { id: 'pdf2word', group: 'pdf', name: 'PDF to Word', desc: 'Make an editable .docx.', icon: 'fileText', g: ['#2f93d6', '#123f60'], lo: true },
-    { id: 'word', group: 'word', name: 'Open Word', desc: 'Read a .docx right here.', icon: 'fileText', g: ['#2f93d6', '#123f60'] },
+    { id: 'word', group: 'word', name: 'Edit Word', desc: 'Write, change and save a Word file.', icon: 'fileText', g: ['#2f93d6', '#123f60'] },
     { id: 'word2pdf', group: 'word', name: 'Word to PDF', desc: '.docx, .doc, .odt and .rtf to PDF.', icon: 'fileText', g: ['#3b6fd6', '#18306a'], lo: true },
-    { id: 'excel', group: 'excel', name: 'Open Excel', desc: 'Look through sheets, save one as CSV.', icon: 'sheet', g: ['#22a06b', '#0c4a30'] },
+    { id: 'excel', group: 'excel', name: 'Edit Excel', desc: 'Change cells and formulas, then save.', icon: 'sheet', g: ['#22a06b', '#0c4a30'] },
     { id: 'excel2pdf', group: 'excel', name: 'Excel to PDF', desc: '.xlsx, .xls and .ods to PDF.', icon: 'sheet', g: ['#2fb36f', '#125234'], lo: true },
     { id: 'csv2xlsx', group: 'excel', name: 'CSV to Excel', desc: 'Turn a .csv into a real spreadsheet.', icon: 'sheet', g: ['#6cc24a', '#2c5a1a'] },
   ];
@@ -107,6 +108,7 @@ const PdevView = (() => {
       return `<div class="pd-row pd-bar pd-vbar"><b>${esc(s.file.name)}</b><span class="pd-dim">${s.ratios.length} page${s.ratios.length === 1 ? '' : 's'} · ${fmtSize(s.file.size || 0)}</span><div class="pd-tools">
           <button class="icon-btn" data-pa="zoom:-1" title="Smaller">${ic('zoomOut')}</button><span class="pd-zoom">${Math.round(s.zoom * 100)}%</span>
           <button class="icon-btn" data-pa="zoom:1" title="Bigger">${ic('zoomIn')}</button><button class="btn" data-pa="zoom:fit">Fit width</button>
+          <button class="btn primary" data-pa="edit-this">${ic('pencil')}Edit</button>
           <button class="btn" data-pa="to:organize">${ic('grip')}Organize</button><button class="btn" data-pa="to:split">${ic('scissors')}Split</button>
           <button class="btn" data-pa="openfile" data-path="${esc(s.file.path)}">${ic('external')}Other app</button>
           <button class="btn" data-pa="open-view">${ic('fileText')}Another PDF</button></div></div>
@@ -172,39 +174,37 @@ const PdevView = (() => {
     pdf2word() { return convertView('pdf2word', 'pdf', 'docx', 'Pick PDFs to turn into Word files. Simple text works best; complex layouts may move around.'); },
     word2pdf() { return convertView('word2pdf', 'word', 'pdf', 'Pick Word files (.docx, .doc, .odt, .rtf).'); },
     excel2pdf() { return convertView('excel2pdf', 'excel', 'pdf', 'Pick spreadsheets (.xlsx, .xls, .ods).'); },
+    edit() {
+      return S('edit').ed ? editorView('edit', 'open-edit', 'Another PDF') : `<div class="pd-row">${pickBtn('Open a PDF', 'open-edit', 'fileText')}</div>${emptyPick('Pick a PDF to change its text, add notes or a signature.')}`;
+    },
     word() {
-      const s = S('word');
-      if (!s.file) return `<div class="pd-row">${pickBtn('Open a Word file', 'open-word', 'fileText')}</div>${emptyPick('.docx files open right here. Others open after a quick conversion.')}`;
-      return `<div class="pd-row pd-bar"><b>${esc(s.file.name)}</b><span class="pd-dim">${s.words ? s.words + ' words' : ''}</span><div class="pd-tools">
-          <button class="btn" data-pa="word-pdf" ${P.lo ? '' : 'disabled'}>${ic('fileText')}Save as PDF</button>
-          <button class="btn" data-pa="openfile" data-path="${esc(s.file.path)}">${ic('external')}Open in an editor</button>
-          <button class="btn" data-pa="open-word">${ic('fileText')}Another file</button></div></div>
-        ${s.warn ? `<div class="pd-warn">${ic('info')}<span>${esc(s.warn)}</span></div>` : ''}
-        <div class="pd-paper"><div class="pd-doc">${s.html || ''}</div></div>`;
+      return S('word').ed ? editorView('word', 'open-word', 'Another file', `<button class="btn" data-pa="ed-pdf" ${P.lo ? '' : 'disabled'}>${ic('fileText')}Save as PDF</button>`)
+        : `<div class="pd-row">${pickBtn('Open a Word file', 'open-word', 'fileText')}</div>${emptyPick('.docx files open right here. .doc, .odt and .rtf open after a quick conversion.')}`;
     },
     excel() {
-      const s = S('excel');
-      if (!s.file) return `<div class="pd-row">${pickBtn('Open a spreadsheet', 'open-excel', 'sheet')}</div>${emptyPick('.xlsx, .xls, .ods and .csv files.')}`;
-      const ws = s.wb.Sheets[s.sheet];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false, defval: '' });
-      const cols = Math.min(60, rows.reduce((m, r) => Math.max(m, r.length), 0));
-      const shown = rows.slice(0, 1000);
-      const colName = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-      return `<div class="pd-row pd-bar"><b>${esc(s.file.name)}</b><span class="pd-dim">${rows.length} rows · ${cols} columns</span><div class="pd-tools">
-          <button class="btn" data-pa="xl-csv">${ic('download')}Sheet as CSV</button>
-          <button class="btn" data-pa="xl-xlsx">${ic('download')}Save as .xlsx</button>
-          <button class="btn" data-pa="xl-pdf" ${P.lo ? '' : 'disabled'}>${ic('fileText')}Save as PDF</button>
-          <button class="btn" data-pa="open-excel">${ic('sheet')}Another file</button></div></div>
-        <div class="pd-sheets">${s.wb.SheetNames.map((n) => `<button class="pd-stab ${n === s.sheet ? 'on' : ''}" data-pa="sheet" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-        <div class="pd-grid-wrap"><table class="pd-grid"><thead><tr><th></th>${Array.from({ length: cols }, (_, i) => `<th>${colName(i)}</th>`).join('')}</tr></thead>
-          <tbody>${shown.map((r, ri) => `<tr><th>${ri + 1}</th>${Array.from({ length: cols }, (_, ci) => `<td>${esc(r[ci] instanceof Date ? r[ci].toLocaleDateString() : r[ci])}</td>`).join('')}</tr>`).join('')}</tbody></table>
-          ${rows.length > shown.length ? `<div class="pd-dim pd-more">Showing the first ${shown.length} of ${rows.length} rows.</div>` : ''}</div>`;
+      return S('excel').ed ? editorView('excel', 'open-excel', 'Another file', `<button class="btn" data-pa="xl-csv">${ic('download')}Sheet as CSV</button>
+          ${/\.csv$/i.test(S('excel').file.name) ? `<button class="btn" data-pa="xl-xlsx">${ic('download')}Save as .xlsx</button>` : ''}
+          <button class="btn" data-pa="ed-pdf" ${P.lo ? '' : 'disabled'}>${ic('fileText')}Save as PDF</button>`)
+        : `<div class="pd-row">${pickBtn('Open a spreadsheet', 'open-excel', 'sheet')}</div>${emptyPick('.xlsx, .xls, .ods and .csv files.')}`;
     },
     csv2xlsx() {
       const s = S('csv2xlsx');
       return `<div class="pd-row">${pickBtn('Pick a CSV', 'csv-pick', 'sheet')}</div>${s.last ? `<div class="pd-list">${resultRow(s.last)}</div>` : emptyPick('Commas or semicolons, UTF-8 or Turkish (Windows-1254) text all work.')}`;
     },
   };
+  // The bar above an open document. The editor itself is one lasting element (see render), so it keeps its place and undo steps.
+  function editorView(id, open, another, extra = '') {
+    const s = S(id);
+    return `<div class="pd-row pd-bar"><b>${esc(s.file.name)}</b><span class="pd-dim" id="pdState">${stateText(id)}</span><div class="pd-tools">
+          <button class="btn primary" data-pa="ed-save" ${s.ed.dirty ? '' : 'disabled'} title="Ctrl+S">${ic('save')}Save</button>
+          <button class="btn" data-pa="ed-saveas">${ic('download')}Save as…</button>${extra}
+          <button class="btn" data-pa="${open}">${ic(id === 'excel' ? 'sheet' : 'fileText')}${another}</button></div></div>
+        ${s.warn ? `<div class="pd-warn">${ic('info')}<span>${esc(s.warn)}</span></div>` : ''}<div id="pdEditor"></div>`;
+  }
+  function stateText(id) {
+    const s = S(id), info = id === 'word' ? s.ed.words() + ' words' : id === 'excel' ? s.ed.rows() : `${s.ed.pages} page${s.ed.pages === 1 ? '' : 's'}`;
+    return `${info} · ${s.ed.dirty ? 'Not saved yet' : s.savedOnce ? 'Saved' : 'No changes'}`;
+  }
   function emptyPick(text) { return `<div class="pd-empty">${ic('upload')}<span>${esc(text)}</span></div>`; }
   function pdfForm(id, s, opts, go, icon) {
     if (!s.file) return `<div class="pd-row">${pickBtn('Open a PDF', 'open-one:' + id, 'fileText')}</div>${emptyPick('Pick the PDF to work on.')}`;
@@ -255,27 +255,73 @@ const PdevView = (() => {
     viewObs = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) renderViewPage(+e.target.dataset.n, w); }), { root: document.getElementById('main'), rootMargin: '900px 0px' });
     box.querySelectorAll('.pd-vp').forEach((el) => viewObs.observe(el));
   }
-  async function openWord(f) {
+  // ---------- editors ----------
+  const EDITORS = ['edit', 'word', 'excel'];
+  let unsavedNow = '';
+  function edited(id) {                                      // after every change: the Save button, the status, the close warning
+    const names = EDITORS.filter((k) => S(k).ed && S(k).ed.dirty).map((k) => S(k).file.name), key = names.join('\n');
+    if (key !== unsavedNow) { unsavedNow = key; A().unsaved(names).catch(() => {}); }
+    if (P.cur !== id || !root) return;
+    const st = root.querySelector('#pdState'), b = root.querySelector('[data-pa="ed-save"]');
+    if (st) st.textContent = stateText(id); if (b) b.disabled = !S(id).ed.dirty;
+  }
+  async function mayReplace(id) {                            // opening another file closes this one
+    const s = S(id); if (!s.ed || !s.ed.dirty) return true;
+    const q = `${s.file.name} has changes that are not saved. Open another file and lose them?`;
+    return C.api && C.api.confirm ? C.api.confirm(q) : window.confirm(q);
+  }
+  function setEditor(id, file, ed, more) {
+    const s = S(id); if (s.ed) s.ed.close();
+    P.st[id] = { file, ed, warn: '', target: file, ...more };
+    ed.onchange = () => edited(id); ed.onsave = (as) => { if (!P.busy) saveEditor(id, as); }; ed.onsheet = () => edited(id);
+    P.cur = id; edited(id);
+  }
+  const say = (t, m) => C.toast('pdev', t, m);
+  async function saveEditor(id, as) {
+    const s = S(id), ed = s.ed; if (!ed) return;
+    if (ed.commit) ed.commit();
+    if (!as && !ed.dirty) return;
+    await busy('Saving…', async () => {
+      const bytes = await ed.save();
+      if (!as && s.target) { const info = await A().write(s.target.path, bytes); s.file = info; remember(info, 'edited'); C.toast('pdev', 'Saved', info.name); }
+      else {
+        const info = await saveBytes(s.saveName || s.file.name, bytes, 'edited'); if (!info) return;
+        s.file = s.target = info; s.saveName = ''; s.warn = '';
+      }
+      ed.saved(); s.savedOnce = true; edited(id);
+    });
+    if (P.cur === id && ed.el.isConnected) ed.focus();
+  }
+  async function editPdf(f, bytes) {
+    if (!(await mayReplace('edit'))) return;
     return busy('Opening…', async () => {
-      let src = f, warn = '';
+      const ed = await PdevPdf.open(bytes || await bytesOf(f), { icon: ic, say, pdfjs: pdfjs(), pickImage: async () => { const [p] = await pick('image', false); return p ? { bytes: await bytesOf(p) } : null; } });
+      setEditor('edit', f, ed);
+    });
+  }
+  async function openWord(f) {
+    if (!(await mayReplace('word'))) return;
+    return busy('Opening…', async () => {
+      let src = f; const more = {};
       if (!/\.docx$/i.test(f.name)) {
         if (!P.lo) throw new Error('Only .docx opens without LibreOffice');
-        src = await A().convert(f.path, 'docx'); warn = 'Converted to .docx to show it here.';
+        src = await A().convert(f.path, 'docx');
+        Object.assign(more, { target: null, saveName: baseName(f.name) + '.docx', warn: 'Pdev saves this as a new .docx file. Your original stays as it is.' });
       }
-      const res = await mammoth.convertToHtml({ arrayBuffer: (await bytesOf(src)).buffer });
-      const tmp = document.createElement('div'); tmp.innerHTML = res.value;
-      tmp.querySelectorAll('script, iframe, object, embed, link, style').forEach((n) => n.remove());
-      tmp.querySelectorAll('*').forEach((n) => [...n.attributes].forEach((at) => { if (/^on/i.test(at.name) || (/^(href|src)$/i.test(at.name) && /^\s*javascript:/i.test(at.value))) n.removeAttribute(at.name); }));
-      Object.assign(S('word'), { file: f, html: tmp.innerHTML, words: (tmp.textContent.match(/\S+/g) || []).length, warn: warn || (res.messages.length ? 'Some formatting could not be shown.' : '') });
-      P.cur = 'word';
+      setEditor('word', f, await PdevWord.open(await bytesOf(src), { icon: ic }), more);
     });
   }
   async function openExcel(f) {
+    if (!(await mayReplace('excel'))) return;
     return busy('Opening…', async () => {
-      const b = await bytesOf(f);
-      const wb = /\.csv$/i.test(f.name) ? XLSX.read(decodeText(b), { type: 'string' }) : XLSX.read(b, { type: 'array', cellDates: true });
-      Object.assign(S('excel'), { file: f, wb, sheet: wb.SheetNames[0] });
-      P.cur = 'excel';
+      let bytes = await bytesOf(f); const more = {}, opts = { icon: ic, say };
+      if (/\.csv$/i.test(f.name)) { opts.csv = decodeText(bytes); opts.bom = bytes[0] === 0xef && bytes[1] === 0xbb ? true : isUtf8(bytes) ? false : undefined; }
+      else if (!/\.xlsx$/i.test(f.name)) {
+        Object.assign(more, { target: null, saveName: baseName(f.name) + '.xlsx', warn: 'Pdev saves this as a new .xlsx file. Your original stays as it is.' });
+        if (P.lo) bytes = await bytesOf(await A().convert(f.path, 'xlsx'));
+        else { bytes = new Uint8Array(XLSX.write(XLSX.read(bytes, { type: 'array', cellNF: true }), { type: 'array', bookType: 'xlsx' })); more.warn += ' Without LibreOffice, colours and fonts are lost in the new file.'; }
+      }
+      setEditor('excel', f, await PdevExcel.open(bytes, opts), more);
     });
   }
   function openAny(f) {
@@ -410,18 +456,27 @@ const PdevView = (() => {
           }
         });
       }
+      case 'open-edit': { const [f] = await pick('pdf', false); if (f) await editPdf(f); return; }
+      case 'edit-this': return editPdf(s.file, s.bytes);
+      case 'ed-save': return saveEditor(P.cur, false);
+      case 'ed-saveas': return saveEditor(P.cur, true);
+      case 'ed-pdf': return busy('Converting… (LibreOffice)', async () => {
+        if (s.ed.commit) s.ed.commit();
+        const tmp = await A().temp(baseName(s.file.name) + (P.cur === 'word' ? '.docx' : /\.csv$/i.test(s.file.name) ? '.csv' : '.xlsx'), await s.ed.save());
+        const r = await A().convert(tmp.path, 'pdf'), out = await A().saveCopy(r.path); if (out) { remember(out, 'from ' + s.file.name); C.toast('pdev', 'Saved', out.name); }
+      });
       case 'open-word': { const [f] = await pick('word', false); if (f) await openWord(f); return; }
-      case 'word-pdf': return busy('Converting… (LibreOffice)', async () => { const r = await A().convert(s.file.path, 'pdf'); remember(r, 'from ' + s.file.name); await A().saveCopy(r.path); });
       case 'open-excel': { const [f] = await pick('excel', false); if (f) await openExcel(f); return; }
-      case 'sheet': s.sheet = el.dataset.name; rerender(); return;
       case 'xl-csv': return busy('Saving…', async () => {
-        const csv = XLSX.utils.sheet_to_csv(s.wb.Sheets[s.sheet]);
-        await saveBytes(`${baseName(s.file.name)} - ${s.sheet}.csv`, new TextEncoder().encode('﻿' + csv), 'CSV');
+        s.ed.commit();
+        const csv = XLSX.utils.sheet_to_csv(s.ed.wb.Sheets[s.ed.sheet]);
+        await saveBytes(`${baseName(s.file.name)} - ${s.ed.sheet}.csv`, new TextEncoder().encode('﻿' + csv), 'CSV');
       });
       case 'xl-xlsx': return busy('Saving…', async () => {
-        await saveBytes(baseName(s.file.name) + '.xlsx', new Uint8Array(XLSX.write(s.wb, { type: 'array', bookType: 'xlsx' })), 'Excel');
+        s.ed.commit();
+        const wb = XLSX.read(decodeText(await s.ed.save()), { type: 'string' });
+        await saveBytes(baseName(s.file.name) + '.xlsx', new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })), 'Excel');
       });
-      case 'xl-pdf': return busy('Converting… (LibreOffice)', async () => { const r = await A().convert(s.file.path, 'pdf'); remember(r, 'from ' + s.file.name); await A().saveCopy(r.path); });
       case 'csv-pick': {
         const [f] = await pick('excel', false); if (!f) return;
         return busy('Converting…', async () => {
@@ -437,6 +492,7 @@ const PdevView = (() => {
     try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, ''); }
     catch (e) { return new TextDecoder('windows-1254').decode(bytes); }
   }
+  function isUtf8(bytes) { try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); return true; } catch (e) { return false; } }
   async function runPdfTool(id, s) {
     if (id === 'numbers') {
       s.pos = root.querySelector('#pdNumPos').value; s.fmt = root.querySelector('#pdNumFmt').value; s.start = Math.max(1, +root.querySelector('#pdNumStart').value || 1);
@@ -498,7 +554,7 @@ const PdevView = (() => {
     const list = TOOLS.filter((t) => (tab === 'home' || t.group === tab) && (!q || (t.name + ' ' + t.desc).toLowerCase().includes(q)));
     const groups = tab === 'home' ? ['pdf', 'word', 'excel'] : [tab];
     const hero = tab === 'home' && !q ? `<div class="pd-hero"><div><div class="eyebrow">DotBase Pdev</div><h1>PDF, Word and Excel, done here</h1>
-        <p>Merge, split, convert and read documents. Nothing leaves this computer.</p></div>
+        <p>Edit, merge, split and convert documents. Nothing leaves this computer.</p></div>
         <div class="pd-hero-ic">${ic('fileText')}</div></div>` : '';
     const def = tab === 'home' && !q && P.def && !P.def.pdf ? `<div class="pd-default">${ic('fileText')}<div><b>Open PDFs with Pdev</b><span>Double-click a PDF in the file manager and it opens here.${P.def.pdfApp ? ' Now: ' + esc(P.def.pdfApp.replace(/\.desktop$/, '')) + '.' : ''}</span></div>
         <button class="btn primary" data-pa="make-default:pdf">Use Pdev for PDFs</button><button class="btn" data-pa="make-default:pdf:word:excel">PDF, Word and Excel</button></div>` : '';
@@ -532,6 +588,8 @@ const PdevView = (() => {
     el.innerHTML = `<div class="pd-wrap">${html}${P.busy ? `<div class="pd-busy"><div class="st-spin"></div><span>${esc(P.busy)}</span></div>` : ''}</div>`;
     el.querySelectorAll('[data-pa]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); if (!P.busy) action(b.dataset.pa, b); });
     if (P.cur === 'view') setupViewer();
+    const slot = el.querySelector('#pdEditor'), ed = P.cur && S(P.cur).ed;
+    if (slot && ed) { slot.replaceWith(ed.el); if (ed.attached) ed.attached(); }
     const rr = el.querySelectorAll('input[name="spm"]'); rr.forEach((r) => r.onchange = () => { S('split').mode = r.value; });
     const rg = el.querySelector('#pdRanges'); if (rg) rg.onfocus = () => { const e = el.querySelector('input[value="ranges"]'); if (e) e.checked = true; S('split').mode = 'ranges'; };
   }
