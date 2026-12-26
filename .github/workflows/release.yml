@@ -1,7 +1,7 @@
 name: Release
 
 # Bir tag push'layinca (ornek: git tag v3.9.0 && git push origin v3.9.0)
-# Linux (deb + AppImage) ve Windows (NSIS setup exe) ayni anda derlenir
+# Linux (deb) ve Windows (NSIS setup exe) ayni anda derlenir
 # ve ayni GitHub Release'e yuklenir.
 on:
   push:
@@ -17,7 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux icin: platform ubuntu-22.04, bundles deb,appimage (3.8 ile acilacak)
+          - platform: ubuntu-22.04
+            bundles: deb
           - platform: windows-latest
             bundles: nsis
     runs-on: ${{ matrix.platform }}
@@ -29,7 +30,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - uses: actions/setup-node@v4
         with:
@@ -50,6 +51,51 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: 'DotBase v__VERSION__'
-          releaseBody: 'Windows setup exe.'
+          releaseBody: 'Windows setup exe, Linux deb.'
           releaseDraft: false
           args: --bundles ${{ matrix.bundles }}
+
+  # Bu repo private: Store'un guncellemeleri herkese ulassin diye ayni dosyalar
+  # public vagres91/dotbase-store reposunda da yayinlanir.
+  # Gerekli secret: STORE_RELEASE_TOKEN (yalnizca dotbase-store icin, Contents: read and write).
+  publish-store:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      STORE_REPO: vagres91/dotbase-store
+      STORE_TOKEN: ${{ secrets.STORE_RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Token kontrolu
+        run: |
+          if [ -z "$STORE_TOKEN" ]; then
+            echo "::error::STORE_RELEASE_TOKEN secret is missing, so this release was not published to $STORE_REPO."
+            exit 1
+          fi
+
+      - name: Dosyalari al
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(jq -r .version src-tauri/tauri.conf.json)"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          gh release download "$tag" --dir files --pattern '*.deb' --pattern '*-setup.exe'
+          ls -l files
+          ls files/*.deb files/*-setup.exe > /dev/null
+
+      - name: dotbase-store'da yayinla
+        env:
+          GH_TOKEN: ${{ secrets.STORE_RELEASE_TOKEN }}
+        run: |
+          if gh release view "$TAG" --repo "$STORE_REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --repo "$STORE_REPO" --clobber
+          else
+            # Store yalnizca son release'e bakar: diger uygulamalarin .deb'leri (Surf) yeni release'e tasinir.
+            if gh release view --repo "$STORE_REPO" > /dev/null 2>&1; then
+              gh release download --repo "$STORE_REPO" --dir old --pattern '*.deb'
+              rm -f old/DotBase_*.deb
+              find old -name '*.deb' -exec mv -t files {} +
+            fi
+            gh release create "$TAG" files/* --repo "$STORE_REPO" --title "DotBase $TAG" --notes "DotBase for Linux (.deb) and Windows (setup .exe)." --latest
+          fi
