@@ -261,6 +261,16 @@ body:not([data-cat="home"]) .main,
 .menu hr { border-top-color: var(--seam-2); }
 .modal { background: var(--hull-3); border-color: var(--seam-2); border-radius: var(--r-lg); box-shadow: var(--float); }
 .field .inp, .field input, select.sel { background: var(--night-in); border-color: var(--seam-2); border-radius: var(--r-sm); }
+/* WebKitGTK paints its own white box behind a select, so drop the native look and draw the arrow here. */
+select.sel {
+  -webkit-appearance: none; appearance: none; cursor: pointer; text-overflow: ellipsis;
+  padding-right: 30px;
+  background: var(--night-in) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8fa0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center;
+}
+select.sel:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--seam-2)); }
+select.sel option { background: var(--panel); color: var(--text); }
+select, input { color-scheme: dark; }
+:root[data-theme="light"] :is(select, input) { color-scheme: light; }
 .field input:focus { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .toast { background: var(--hull-3); border-color: var(--seam-2); border-radius: var(--r-md); box-shadow: var(--float); }
 .modal-bg { background: rgba(5, 6, 9, .62); }
