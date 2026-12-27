@@ -61,7 +61,9 @@ const StoreView = (() => {
   function pinfo(app, p) {
     const rel = p.repo ? T.rel[p.repo] : null;
     const asset = rel && rel.ok ? (rel.assets || []).find((a) => glob(p.asset_pattern, a.name)) : null;
-    const latest = asset ? (rel.version || app.version || '') : null;
+    // Android releases are tagged build-N: then the version comes from the release name ("DB Music 4.2.1").
+    const named = rel && /^\d/.test(rel.version || '') ? rel.version : ((rel && String(rel.name || '').match(/\d+\.\d+(\.\d+)?/)) || [])[0];
+    const latest = asset ? (named || app.version || '') : null;
     let installed = null;
     if (p.type === 'deb') installed = T.deb[p.package] || null;
     else if (p.type === 'exe') installed = T.exe[app.id] || null;
