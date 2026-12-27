@@ -44,6 +44,10 @@
     return { path: `${ROOT}\\Music\\${artist}\\${album}\\${String(Math.floor(i / 8) + 1).padStart(2, '0')} ${n}.mp3`, name: n, title: n, artist, album, year, track: Math.floor(i / 8) + 1, ext: '.mp3', type: 'audio', size: 8e6, mtime: now - i * DAY / 3, sub: artist, folder: album, parts: [artist, album], duration: 150 + ((i * 47) % 140), cover: cover(ai + 1) };
   });
 
+  // Preview of Music → Duplicates: an MP3 rip next to the album FLAC, and a loose single with the artist typed in lower case.
+  music.push({ ...music[0], path: `${ROOT}\\Music\\Downloads\\neon harbor - Midnight Drive (Official Audio).mp3`, name: 'neon harbor - Midnight Drive (Official Audio)', title: 'Midnight Drive (Official Audio)', artist: 'neon harbor', album: '', year: undefined, track: undefined, size: 3.2e6, cover: null, mtime: now - 40 * DAY });
+  music[0] = { ...music[0], path: music[0].path.replace('.mp3', '.flac'), ext: '.flac', size: 31e6 };
+  music.push({ ...music[2], path: `${ROOT}\\Music\\Lumen Fields\\Glass Rain - Single\\Glass Rain.mp3`, album: 'Glass Rain - Single', size: 7.4e6, mtime: now - 2 * DAY });
   // ---- TV ----
   const movies = ['The Last Orbit', 'Silent Harbor', 'Dune Road', 'Kırmızı Oda', 'Paper Kingdom', 'Northbound', 'Glass City', 'Iron Tide', 'Lanterns', 'Echo Valley', 'Sahil', 'Starfall'];
   const tv = movies.map((m, i) => ({ path: `${ROOT}\\TV\\Movies\\${m}.mp4`, name: m, ext: '.mp4', type: 'video', size: 2.1e9 + i * 1e8, mtime: now - i * DAY, sub: 'Movies', folder: 'Movies', parts: ['Movies'], poster: null, thumb: poster(i + 1, m) }));

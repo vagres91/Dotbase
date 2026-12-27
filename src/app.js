@@ -15,7 +15,7 @@ const url = (p) => api.fileUrl(p);
 
 // ---------- Kategori tanımları ----------
 const CATS = {
-  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['nicotine', 'Downloads', 'download']] },
+  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['dupes', 'Duplicates', 'copy'], ['nicotine', 'Downloads', 'download']] },
   tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor'], ['iptv', 'IPTV', 'antenna']] },
   photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
   star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
@@ -96,6 +96,7 @@ async function init() {
   else if (!['star', 'link', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
   if (IOS) S.lib.music = [];
   normalizeMusic();
+  if (S.lib.music) MusicDupes.check();
   render();
   if (IOS) phoneRescanOnReturn();
   // DOTBASE_STORE_TEST: the Store presses its own buttons (release self-test).
@@ -123,7 +124,7 @@ async function init() {
     if (S.mode !== 'all' && category !== S.mode) return;
     if (IOS && category === 'music') return;
     S.lib[category] = await api.scan(category);
-    if (category === 'music') normalizeMusic();
+    if (category === 'music') { normalizeMusic(); MusicDupes.check(); }
     if (added && added.length) toast(category, added.length === 1 ? 'New file added' : `${added.length} new files`, added.slice(0, 2).join(', ') + (added.length > 2 ? '…' : ''));
     if (S.view === category || S.view === 'home') render();
   });
@@ -277,7 +278,7 @@ function folderName(cat) {
 }
 function sideCounts(cat) {
   const L = S.lib[cat] || [];
-  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length, nicotine: NicView.active() || null };
+  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length, dupes: MusicDupes.count(), nicotine: NicView.active() || null };
   if (cat === 'tv') { const m = tvSplit(); return { movies: m.movies.length, series: groupBy(m.series, seriesKey).size, shows: m.shows.length, iptv: IptvView.count() || null }; }
   if (cat === 'photos') return { all: L.length, videos: L.filter(x => x.type === 'video').length, photos: L.filter(x => x.type === 'image').length, places: L.filter(x => x.lat != null).length || null, dupes: S._dupes ? S._dupes.length : null };
   if (cat === 'link') return LinkView.counts();
@@ -371,6 +372,7 @@ function renderMusic() {
   if (tab === 'home') return musicHome();
   if (tab === 'favorites') return musicFavorites();
   if (tab === 'stats') return musicStats();
+  if (tab === 'dupes') return MusicDupes.render();
   if (tab === 'songs') {
     const list = findSongs(L);
     const total = list.reduce((a, t) => a + (t.duration || 0), 0);
@@ -1919,7 +1921,7 @@ function musicHome() {
   const tcard = (t) => `<div class="card" data-open="music" data-path="${esc(t.path)}"><div class="art">${art(t)}<div class="play-fab">${icon('play')}</div></div><h4>${esc(t.title || t.name)}</h4><p>${esc(t.artist || 'Unknown Artist')}</p></div>`;
   const topAlbums = [...albums].filter(([n]) => n !== 'Unknown Album').sort((a, b) => b[1].length - a[1].length).slice(0, 8);
   const topArtists = [...artists].filter(([n]) => n !== 'Unknown Artist').sort((a, b) => b[1].length - a[1].length).slice(0, 8);
-  return head(`${L.length} songs · ${albums.size} albums · ${artists.size} artists`) +
+  return head(`${L.length} songs · ${albums.size} albums · ${artists.size} artists`) + MusicDupes.banner() +
     (played.length ? `<div class="section-title">Jump back in</div><div class="cards">${played.slice(0, 6).map(tcard).join('')}</div>` : '') +
     musicHomeExtras() + smartRowHTML(false) +
     `<div class="section-title">Recently added<small>${Math.min(12, L.length)} of ${L.length}</small></div><div class="cards">${L.slice(0, 12).map(tcard).join('')}</div>` +
