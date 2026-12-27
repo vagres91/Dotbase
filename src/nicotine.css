@@ -31,7 +31,9 @@
 .nic p.nic-bad, .nic-card p.nic-bad, .nic-tx .nic-bad, .nic-bad { color: #e5484d; }
 .nic-bar { height: 4px; border-radius: 4px; background: var(--line-2); margin-top: 8px; overflow: hidden; }
 .nic-bar i { display: block; height: 100%; background: var(--accent); transition: width .6s linear; }
-.nic-more { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.nic-what { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.nic-songs { margin-left: 54px; }
+.nic-more { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .nic-who { align-self: center; }
 .nic-spin { display: inline-block; flex: none; width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: nicspin .8s linear infinite; }
 @keyframes nicspin { to { transform: rotate(360deg); } }
