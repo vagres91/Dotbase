@@ -362,9 +362,9 @@ function renderGlobalSearch() {
 
 // MP3 İndir Dur is the website-backed download flow. Tauri routes its downloads into Music.
 function renderMp3IndirDur() {
-  return `<div class="page-head"><div><div class="eyebrow">Music · Downloads</div><h1>MP3 İndir Dur</h1><div class="sub">Search and download with the website's own controls. Files are saved in DotBase / Music.</div></div><div class="btn-row"><a class="btn primary" href="https://www.mp3indirdur.com.tr/" target="_blank" rel="noopener noreferrer">${icon('externalLink')}Open website</a></div></div>
+  return `<div class="page-head"><div><div class="eyebrow">Music · Downloads</div><h1>MP3 İndir Dur</h1><div class="sub">Search and download with the website's own controls. Files are saved in DotBase / Music.</div></div><div class="btn-row"><a class="btn primary" href="https://www.mp3indirdur.pro/" target="_blank" rel="noopener noreferrer">${icon('externalLink')}Open website</a></div></div>
     <div style="height:calc(100vh - 210px);min-height:520px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)">
-      <iframe title="MP3 İndir Dur" src="https://www.mp3indirdur.com.tr/" style="width:100%;height:100%;border:0;background:white" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write"></iframe>
+      <iframe title="MP3 İndir Dur" src="https://www.mp3indirdur.pro/" style="width:100%;height:100%;border:0;background:white" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write"></iframe>
     </div>
     <p class="sub" style="margin-top:12px">Downloads are saved to the DotBase Music folder. Only download content you are authorized to use.</p>`;
 }

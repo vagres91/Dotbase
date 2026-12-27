@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: http: https:; frame-src https://www.mp3indirdur.com.tr http://127.0.0.1:* dotlink: http://dotlink.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:",
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; img-src 'self' data: blob: https: http:; media-src 'self' data: blob: http: https:; frame-src https://www.mp3indirdur.pro http://127.0.0.1:* dotlink: http://dotlink.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:",
       "dangerousDisableAssetCspModification": [
         "style-src"
       ]
