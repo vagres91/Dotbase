@@ -40,6 +40,37 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use util::{err, Res};
 
+
+#[tauri::command]
+fn open_mp3_indir_dur(app: AppHandle) -> Res<()> {
+    if let Some(window) = app.get_webview_window("mp3-indir-dur") {
+        window.set_focus().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let core = app.state::<Core>();
+    let music_dir = core.store.root()?.join("Music");
+    std::fs::create_dir_all(&music_dir).map_err(|e| e.to_string())?;
+    let url = "https://www.mp3indirdur.pro/".parse().map_err(|e: url::ParseError| e.to_string())?;
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "mp3-indir-dur",
+        tauri::WebviewUrl::External(url),
+    )
+    .title("MP3 İndir Dur · DotBase")
+    .inner_size(1120.0, 820.0)
+    .on_download(move |_webview, event| {
+        if let tauri::webview::DownloadEvent::Requested { destination, .. } = event {
+            let name = destination.file_name().map(|n| n.to_os_string())
+                .unwrap_or_else(|| "download".into());
+            *destination = music_dir.join(name);
+        }
+        true
+    })
+    .build()
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub struct Core {
     pub store: store::Store,
     pub tags: library::TagCache,
@@ -250,6 +281,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_mp3_indir_dur,
             commands::media_info,
             commands::app_info,
             commands::create_shortcuts,
