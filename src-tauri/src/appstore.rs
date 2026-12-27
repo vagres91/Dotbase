@@ -2,6 +2,7 @@
 //! vagres91/dotbase-store repo); their files come from the latest GitHub Release of each app's repo.
 //! Linux packages (.deb) install through pkexec + apt (the system asks for the password);
 //! Windows programs (.exe) are copied to the user's own Programs folder with a Start menu shortcut;
+//! Windows programs with their own setup (`setup`, like DotBase's `_x64-setup.exe`) run that setup;
 //! TV apps (.wgt) go to a Samsung TV over Wi-Fi with Tizen's `sdb` / `tizen` tools.
 //!
 //! The optional GitHub token (for private repos) stays in this computer's app data, in a file only
@@ -668,6 +669,82 @@ fn make_shortcut(exe: &Path, link: &Path) -> Res<()> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Windows programs with their own setup (Tauri's NSIS `_x64-setup.exe`, as DotBase ships)
+
+/// What Programs and Features knows about a program, by the name its setup gives it there
+/// (Tauri's setup uses the product name). The setup installs for this user, so HKCU comes first.
+struct SetupEntry {
+    uninstall: String,
+    icon: String,
+}
+
+fn setup_entries(programs: &[String]) -> Map<String, Value> {
+    let names: Vec<&str> = programs.iter().map(String::as_str).filter(|p| valid_program(p)).collect();
+    if !cfg!(windows) || names.is_empty() {
+        return Map::new();
+    }
+    // The names go in as an environment variable, so nothing in them can be read as code.
+    let script = "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $r=@{}; \
+                  foreach($n in ($env:DB_PROGRAMS -split ',')){ foreach($h in 'HKCU:','HKLM:'){ \
+                  $k=Get-ItemProperty -LiteralPath \"$h\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$n\"; \
+                  if($k -and $k.DisplayVersion){ $r[$n]=@{v=[string]$k.DisplayVersion;u=[string]$k.UninstallString;i=[string]$k.DisplayIcon}; break } } }; \
+                  $r | ConvertTo-Json -Compress";
+    let out = run_timeout(
+        crate::util::cmd("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DB_PROGRAMS", names.join(",")),
+        30,
+    );
+    match out {
+        // stdout and stderr come together: the answer is the one JSON line.
+        Ok((true, text)) => text
+            .lines()
+            .find(|l| l.trim_start().starts_with('{'))
+            .and_then(|l| serde_json::from_str::<Value>(l.trim()).ok())
+            .and_then(|v| v.as_object().cloned())
+            .unwrap_or_default(),
+        _ => Map::new(),
+    }
+}
+
+fn setup_entry(program: &str) -> Option<SetupEntry> {
+    let all = setup_entries(&[program.to_string()]);
+    let e = all.get(program)?;
+    let s = |k: &str| e[k].as_str().unwrap_or("").to_string();
+    Some(SetupEntry { uninstall: s("u"), icon: s("i") })
+}
+
+/// `"C:\path\uninstall.exe" /S` or `C:\path\DotBase.exe,0` → the program and what follows it.
+fn split_command(line: &str) -> Option<(PathBuf, String)> {
+    let line = line.trim();
+    let (exe, rest) = if let Some(r) = line.strip_prefix('"') {
+        let end = r.find('"')?;
+        (&r[..end], r[end + 1..].trim())
+    } else if let Some(i) = line.to_ascii_lowercase().find(".exe") {
+        (&line[..i + 4], line[i + 4..].trim())
+    } else {
+        return None;
+    };
+    let rest = rest.trim_start_matches(',').trim();
+    let rest = if rest.chars().all(|c| c.is_ascii_digit() || c == '-') { "" } else { rest };
+    exe.to_ascii_lowercase().ends_with(".exe").then(|| (PathBuf::from(exe), rest.to_string()))
+}
+
+/// Opens a program the way Explorer does (ShellExecute), so a setup that asks for administrator
+/// rights gets its prompt. The path and arguments go in as environment variables.
+fn shell_open(exe: &Path, args: &str) -> Res<()> {
+    let script = "$ErrorActionPreference='Stop'; if($env:DB_ARGS){ Start-Process -FilePath $env:DB_EXE -ArgumentList $env:DB_ARGS } else { Start-Process -FilePath $env:DB_EXE }";
+    let (ok, out) = run_timeout(
+        crate::util::cmd("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env("DB_EXE", exe)
+            .env("DB_ARGS", args),
+        60,
+    )?;
+    if ok { Ok(()) } else { Err(tail(&out, 4)) }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Samsung TV (Tizen)
 
 fn sdb_connect(sdb: &Path, ip: &str) -> Res<Value> {
@@ -886,6 +963,9 @@ pub async fn store_download(app: AppHandle, id: String, key: String, name: Strin
 #[tauri::command]
 pub async fn store_install_deb(app: AppHandle, id: String, key: String, path: String) -> Res<()> {
     blocking(move || {
+        if !cfg!(target_os = "linux") {
+            return Err("This is a Linux package (.deb). It can't be installed on this computer; the Store needs a Windows file for this app.".into());
+        }
         let file = app.state::<AppStore>().checked_download(&path, "deb")?;
         let _ = app.emit("store-progress", json!({ "id": id, "key": key, "phase": "install" }));
         let file = file.to_str().ok_or("Couldn't read the file path")?.to_string();
@@ -969,6 +1049,72 @@ pub async fn store_remove_exe(app: AppHandle, id: String, program: String) -> Re
 pub fn store_launch_exe(program: String) -> Res<()> {
     let exe = installed_exe(&program).ok_or_else(|| format!("{program} is not installed"))?;
     crate::util::cmd(exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)
+}
+
+/// Programs with their own setup: program name → installed version.
+#[tauri::command]
+pub async fn store_setup_versions(programs: Vec<String>) -> Res<Value> {
+    blocking(move || {
+        let found: Map<String, Value> = setup_entries(&programs)
+            .into_iter()
+            .filter_map(|(k, v)| v["v"].as_str().filter(|s| !s.is_empty()).map(|s| (k, json!(s))))
+            .collect();
+        Ok(Value::Object(found))
+    })
+    .await
+}
+
+/// Starts the downloaded setup in its own window. It isn't waited for: the user goes through it,
+/// and a setup that updates DotBase itself asks to close DotBase first.
+#[tauri::command]
+pub async fn store_install_setup(app: AppHandle, id: String, key: String, path: String) -> Res<()> {
+    blocking(move || {
+        if !cfg!(windows) {
+            return Err("This setup is for Windows".into());
+        }
+        let file = app.state::<AppStore>().checked_download(&path, "exe")?;
+        let mut magic = [0u8; 2];
+        fs::File::open(&file).and_then(|mut f| f.read_exact(&mut magic)).map_err(err)?;
+        if &magic != b"MZ" {
+            return Err("The downloaded file is not a Windows program".into());
+        }
+        let _ = app.emit("store-progress", json!({ "id": id, "key": key, "phase": "install" }));
+        shell_open(&file, "")
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn store_remove_setup(program: String) -> Res<()> {
+    blocking(move || {
+        if !valid_program(&program) {
+            return Err("Invalid program name".into());
+        }
+        let e = setup_entry(&program).ok_or_else(|| format!("{program} is not installed"))?;
+        let (exe, args) = split_command(&e.uninstall).ok_or("The uninstaller was not found")?;
+        if !exe.is_file() {
+            return Err("The uninstaller was not found".into());
+        }
+        shell_open(&exe, &args)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn store_launch_setup(program: String) -> Res<()> {
+    blocking(move || {
+        if !valid_program(&program) {
+            return Err("Invalid program name".into());
+        }
+        let e = setup_entry(&program).ok_or_else(|| format!("{program} is not installed"))?;
+        let exe = split_command(&e.icon)
+            .map(|(p, _)| p)
+            .filter(|p| p.is_file())
+            .or_else(|| split_command(&e.uninstall).and_then(|(u, _)| u.parent().map(|d| d.join(format!("{program}.exe")))).filter(|p| p.is_file()))
+            .ok_or_else(|| format!("Couldn't find {program}.exe"))?;
+        crate::util::cmd(exe).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(err)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1167,6 +1313,19 @@ mod tests {
         assert!(place_exe(&tmp, "Surf", &dl).is_err());
         assert_eq!(fs::read_to_string(exe_in(&tmp, "Surf")).unwrap(), "MZ two");
         fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
+    fn setup_commands() {
+        let (exe, args) = split_command(r#""C:\Users\Ömer\AppData\Local\DotBase\uninstall.exe""#).unwrap();
+        assert_eq!(exe, PathBuf::from(r"C:\Users\Ömer\AppData\Local\DotBase\uninstall.exe"));
+        assert_eq!(args, "");
+        let (exe, args) = split_command(r#""C:\x y\uninstall.exe" /S"#).unwrap();
+        assert_eq!((exe, args.as_str()), (PathBuf::from(r"C:\x y\uninstall.exe"), "/S"));
+        let (exe, args) = split_command(r"C:\Apps\DotBase\DotBase.exe,0").unwrap();
+        assert_eq!((exe, args.as_str()), (PathBuf::from(r"C:\Apps\DotBase\DotBase.exe"), ""));
+        assert!(split_command("rundll32 something").is_none());
+        assert!(split_command("").is_none());
     }
 
     #[test]

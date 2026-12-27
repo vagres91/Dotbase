@@ -343,7 +343,8 @@ fn read_request(stream: &TcpStream) -> io::Result<Request> {
     if token.is_empty() {
         token = query_param(&target, "s").unwrap_or_default();
     }
-    if session_of(&cookie).is_none() && !token.is_empty() && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    // An app that sends the token in a header means it: the header wins over any cookie.
+    if !token.is_empty() && token.bytes().all(|b| b.is_ascii_hexdigit()) {
         cookie = format!("dbs={token}");
     }
     let path = target.split(['?', '#']).next().unwrap_or("");
@@ -425,12 +426,19 @@ fn write_private(path: &std::path::Path, data: &[u8]) -> Res<()> {
     std::fs::rename(&tmp, path).map_err(err)
 }
 
+/// The session token in a Cookie header. Java's cookie store (the Android phone app) sends the
+/// cookie in the old RFC 2965 form, `$Version="1"; dbs="abc";$Path="/"`, so the quotes around
+/// the value are dropped before it is looked up.
 fn session_of(cookie: &str) -> Option<&str> {
     cookie
-        .split(';')
+        .split([';', ','])
         .filter_map(|c| c.trim().split_once('='))
-        .find(|(k, _)| *k == "dbs")
-        .map(|(_, v)| v)
+        .find(|(k, _)| k.trim() == "dbs")
+        .map(|(_, v)| {
+            let v = v.trim();
+            v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(v)
+        })
+        .filter(|v| !v.is_empty())
 }
 
 /// Constant-time compare, so the PIN cannot be guessed from response timing.
@@ -1260,6 +1268,9 @@ mod tests {
     fn helpers() {
         assert_eq!(session_of("a=1; dbs=xyz; b=2"), Some("xyz"));
         assert_eq!(session_of("a=1"), None);
+        // Android (java.net.CookieManager) sends Max-Age cookies in the RFC 2965 form.
+        assert_eq!(session_of("$Version=\"1\"; dbs=\"0a1b2c\";$Path=\"/\";$Domain=\"192.168.1.30\""), Some("0a1b2c"));
+        assert_eq!(session_of("dbs=\"\""), None);
         assert_eq!(query_param("/m/abc?s=f00d&x=1", "s").as_deref(), Some("f00d"));
         assert_eq!(query_param("/m/abc?x=1#s=2", "s"), None);
         assert_eq!(query_param("/m/abc", "s"), None);

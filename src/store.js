@@ -3,7 +3,7 @@
 // GitHub Release of each app's repo. Adding an app = adding it to apps.json, nothing here changes.
 const StoreView = (() => {
   const T = {
-    reg: null, rel: {}, deb: {}, exe: {}, tvRec: {}, tvLive: null, settings: null,
+    reg: null, rel: {}, deb: {}, exe: {}, setup: {}, tvRec: {}, tvLive: null, settings: null,
     loaded: false, loading: null, error: '',
     busy: {}, prog: {}, err: {}, files: {},
     detail: null, lastTab: null, tvMsg: '', tvOk: null,
@@ -29,12 +29,15 @@ const StoreView = (() => {
 
   // ---------- data ----------
   const apps = () => ((T.reg && T.reg.apps) || []).filter((a) => a && a.id && a.name);
-  // Computer apps: on Windows the .exe, on Linux the .deb. The other system's file shows only when it is the only one.
+  // Computer apps: on Windows the .exe, on Linux the .deb. The other system's file shows only when it is the only one,
+  // and then only to download: it can't be installed here (a .deb on Windows asked for pkexec).
   const PC = ['linux', 'windows'];
   const isPC = (p) => PC.includes(p.key);
+  const myOS = () => T.settings && T.settings.os === 'windows' ? 'windows' : 'linux';
+  const foreign = (p) => isPC(p) && p.key !== myOS();
   const plats = (a) => {
     const all = Object.entries(a.platforms || {}).filter(([, p]) => p && p.type).map(([key, p]) => ({ key, ...p }));
-    const mine = T.settings && T.settings.os === 'windows' ? 'windows' : 'linux';
+    const mine = myOS();
     return all.some((p) => p.key === mine) ? all.filter((p) => !isPC(p) || p.key === mine) : all;
   };
   const cats = () => {
@@ -61,6 +64,7 @@ const StoreView = (() => {
     let installed = null;
     if (p.type === 'deb') installed = T.deb[p.package] || null;
     else if (p.type === 'exe') installed = T.exe[app.id] || null;
+    else if (p.type === 'setup') installed = T.setup[p.program] || null;
     else if (p.type === 'wgt') {
       installed = T.tvRec[app.id] || null;
       if (T.tvLive && p.tizen_id) {
@@ -85,6 +89,8 @@ const StoreView = (() => {
       const pk = [...new Set(apps().flatMap((a) => plats(a).filter((p) => p.type === 'deb').map((p) => p.package)).filter(Boolean))];
       T.deb = await SA().debVersions(pk);
       T.exe = await SA().exeVersions();
+      const progs = [...new Set(apps().flatMap((a) => plats(a).filter((p) => p.type === 'setup').map((p) => p.program)).filter(Boolean))];
+      T.setup = progs.length && SA().setupVersions ? await SA().setupVersions(progs) : {};
       T.settings = await SA().settings();
       T.tvRec = T.settings.tvApps || {};
     } catch (e) { console.warn(e); }
@@ -144,6 +150,7 @@ const StoreView = (() => {
 
   // ---------- actions ----------
   function sharers(app, p) {
+    if (p.type === 'setup') return apps().filter((a) => a.id !== app.id && plats(a).some((q) => q.type === 'setup' && q.program === p.program));
     return apps().filter((a) => a.id !== app.id && plats(a).some((q) => q.type === 'deb' && q.package === p.package));
   }
   async function act(app, p, what, opt = {}) {
@@ -155,6 +162,7 @@ const StoreView = (() => {
     try {
       if (what === 'install' || what === 'update' || what === 'download' || what === 'reinstall') {
         if (!i.asset) throw new Error('No released file for this platform.');
+        if (what !== 'download' && foreign(p)) throw new Error(`This file is for ${p.key === 'linux' ? 'Linux' : 'Windows'}, so it can't be installed on this computer. Use Download only.`);
         T.busy[key] = 'Downloading…'; T.prog[key] = { phase: 'download', done: 0, total: i.asset.size || 0 }; rerender();
         const path = await SA().download(app.id, key, i.asset.name, i.asset.api || '', i.asset.download || '');
         T.files[key] = path;
@@ -168,6 +176,14 @@ const StoreView = (() => {
           T.busy[key] = 'Installing…'; T.prog[key] = { phase: 'install' }; paintProgress(key);
           await SA().installExe(app.id, key, path, p.program || '', i.latest || '');
           C.toast('store', what === 'update' ? 'Updated' : 'Installed', `${app.name} ${i.latest || ''}`);
+        } else if (p.type === 'setup') {
+          T.busy[key] = 'Opening the setup…'; T.prog[key] = { phase: 'install' }; paintProgress(key);
+          await SA().installSetup(app.id, key, path);
+          // The setup runs in its own window; read the installed version again when DotBase is back in front.
+          window.addEventListener('focus', () => { refreshInstalled().then(rerender); }, { once: true });
+          C.toast('store', 'Setup opened', (p.launch || [])[0] === 'dotbase' || p.program === 'DotBase'
+            ? 'Follow the setup window. It closes DotBase, then you can open the new version.'
+            : `Follow the setup window to install ${app.name} ${i.latest || ''}.`);
         } else if (p.type === 'wgt') {
           T.busy[key] = 'Sending to the TV…'; T.prog[key] = { phase: 'install' }; paintProgress(key);
           await SA().tvInstall(app.id, key, path, p.tizen_id || '', i.latest || '');
@@ -184,6 +200,12 @@ const StoreView = (() => {
           if (!opt.noConfirm && !(await C.api.confirm(`Remove ${app.name} from this computer?`))) return false;
           T.busy[key] = 'Removing…'; T.prog[key] = { phase: 'install' }; rerender();
           await SA().removeExe(app.id, p.program || '');
+        } else if (p.type === 'setup') {
+          const sh = sharers(app, p);
+          const msg = sh.length ? `This removes ${p.program}. Together with ${app.name}, these go too: ${sh.map((a) => a.name).join(', ')}. Its uninstaller opens. Continue?` : `Remove ${app.name} from this computer? Its uninstaller opens.`;
+          if (!opt.noConfirm && !(await C.api.confirm(msg))) return false;
+          T.busy[key] = 'Opening the uninstaller…'; T.prog[key] = { phase: 'install' }; rerender();
+          await SA().removeSetup(p.program || '');
         } else {
           if (!opt.noConfirm && !(await C.api.confirm(`Remove ${app.name} from the TV?`))) return false;
           T.busy[key] = 'Removing from the TV…'; T.prog[key] = { phase: 'install' }; rerender();
@@ -194,6 +216,7 @@ const StoreView = (() => {
       } else if (what === 'open') {
         if (p.type === 'deb') await SA().launch(p.package, p.launch && p.launch.length ? p.launch : [p.package]);
         else if (p.type === 'exe') await SA().launchExe(p.program || '');
+        else if (p.type === 'setup') await SA().launchSetup(p.program || '');
         else { T.busy[key] = 'Opening on the TV…'; rerender(); await SA().tvLaunch(p.tizen_id || ''); C.toast('store', 'Opened on the TV', app.name); }
       } else if (what === 'reveal') {
         await SA().reveal(T.files[key]);
@@ -296,20 +319,22 @@ const StoreView = (() => {
     let btns = '';
     if (T.busy[key]) btns = '';
     else if (i.soon) btns = `<span class="st-badge soon">Coming soon</span><span class="st-why">${esc(REASON[i.reason] || REASON.none)}</span>`;
+    else if (foreign(p)) btns = btn('download', 'Download only', 'download');
     else if (i.installed) {
       btns = (i.update ? btn('update', 'Update', 'refresh', 'primary') : '') + btn('open', p.type === 'wgt' ? 'Open on TV' : 'Open', 'external', i.update ? '' : 'primary') +
         (i.update ? '' : btn('reinstall', 'Reinstall', 'download')) + btn('remove', 'Remove', 'trash', 'danger');
     } else btns = btn('install', p.type === 'wgt' ? 'Install on TV' : 'Install', 'download', 'primary') + btn('download', 'Download only', 'download');
     if (T.files[key] && !T.busy[key]) btns += btn('reveal', 'Show file', 'folder');
-    const sh = p.type === 'deb' ? sharers(app, p) : [];
+    const sh = p.type === 'deb' || p.type === 'setup' ? sharers(app, p) : [];
     return `<div class="st-plat">
-      <div class="st-plat-h"><span class="st-plat-ic">${ic(P.icon)}</span><div><b>${esc(P.label)}</b><span>${esc(P.sub)}</span></div>
+      <div class="st-plat-h"><span class="st-plat-ic">${ic(P.icon)}</span><div><b>${esc(P.label)}</b><span>${esc(p.type === 'setup' ? 'Windows · setup' : P.sub)}</span></div>
         <div class="st-kv"><div><span>Latest</span><b>${esc(i.latest || '—')}</b></div><div><span>${p.type === 'wgt' ? 'On the TV' : 'Installed'}</span><b>${esc(i.installed ? (i.installed === '?' ? 'yes' : i.installed) : '—')}</b></div></div></div>
       <div class="st-file">${ic('file')}<span>${i.asset ? `${esc(i.asset.name)} · ${fmtMB(i.asset.size || 0)}` : esc(p.asset_pattern || '')}</span><span class="st-repo">${esc(p.repo || '')}</span></div>
       ${progressBar(key)}
       <div class="st-btns">${btns}</div>
-      ${sh.length ? `<div class="st-note">${ic('layers')}<span>Part of the ${esc(p.package)} package, together with ${esc(sh.map((a) => a.name).join(', '))}.</span></div>` : ''}
+      ${sh.length ? `<div class="st-note">${ic('layers')}<span>Part of the ${esc(p.package || p.program)} package, together with ${esc(sh.map((a) => a.name).join(', '))}.</span></div>` : ''}
       ${p.type === 'wgt' ? `<div class="st-note">${ic('tv')}<span>${T.settings && T.settings.tvIp ? `TV: ${esc(T.settings.tvIp)}${T.settings.tvName ? ' · ' + esc(T.settings.tvName) : ''}` : 'No TV address yet.'} <a data-sv="goto-settings">TV settings</a> · <a data-sv="tv-scan">Check the TV</a></span></div>` : ''}
+      ${foreign(p) && !i.soon ? `<div class="st-note">${ic('monitor')}<span>This file is for ${p.key === 'linux' ? 'Linux' : 'Windows'}. There is no ${myOS() === 'windows' ? 'Windows' : 'Linux'} version of ${esc(app.name)} in the Store yet.</span></div>` : ''}
       ${T.err[key] ? `<pre class="st-err">${esc(T.err[key])}</pre>` : ''}
     </div>`;
   }
