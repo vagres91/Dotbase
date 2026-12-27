@@ -44,4 +44,4 @@ npm run build    # build the installers
 
 
 ## MP3 İndir Dur web search
-The Music sidebar now includes **Web Search**, which embeds `https://www.mp3indirdur.pro/` in the app. The site remains responsible for its own search results and download flow. If it disallows framing, use the Open website link. This integration does not scrape the site's catalogue or bypass its access controls.
+The Music sidebar includes **MP3 İndir Dur**, embedded from `https://www.mp3indirdur.com.tr/`. The site remains responsible for its own search results and download flow. DotBase routes WebView downloads into the selected library root’s `Music` folder. If the site disallows framing, use the Open website link. This integration does not scrape the site's catalogue or bypass its access controls.

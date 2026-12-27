@@ -15,7 +15,7 @@ const url = (p) => api.fileUrl(p);
 
 // ---------- Kategori tanımları ----------
 const CATS = {
-  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['dupes', 'Duplicates', 'copy'], ['nicotine', 'Downloads', 'download'], ['websearch', 'Web Search', 'globe']] },
+  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['dupes', 'Duplicates', 'copy'], ['nicotine', 'MP3 İndir Dur', 'download']] },
   tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor'], ['iptv', 'IPTV', 'antenna']] },
   photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
   star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
@@ -360,17 +360,21 @@ function renderGlobalSearch() {
         <div><b>${esc(it.title || it.name)}</b><span>${esc(it.artist || it.sub || it.folder || CATS[cat].label)}</span></div></div>`).join('')}</div>`).join('') + more;
 }
 
+// MP3 İndir Dur is the website-backed download flow. Tauri routes its downloads into Music.
+function renderMp3IndirDur() {
+  return `<div class="page-head"><div><div class="eyebrow">Music · Downloads</div><h1>MP3 İndir Dur</h1><div class="sub">Search and download with the website's own controls. Files are saved in DotBase / Music.</div></div><div class="btn-row"><a class="btn primary" href="https://www.mp3indirdur.com.tr/" target="_blank" rel="noopener noreferrer">${icon('externalLink')}Open website</a></div></div>
+    <div style="height:calc(100vh - 210px);min-height:520px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)">
+      <iframe title="MP3 İndir Dur" src="https://www.mp3indirdur.com.tr/" style="width:100%;height:100%;border:0;background:white" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write"></iframe>
+    </div>
+    <p class="sub" style="margin-top:12px">Downloads are saved to the DotBase Music folder. Only download content you are authorized to use.</p>`;
+}
+
 // ================= MUSIC =================
 function renderMusic() {
   const L = S.lib.music;
   const tab = S.tab.music;
   if (S.detail) return renderMusicDetail();
-  if (tab === 'nicotine') return NicView.render();
-  if (tab === 'websearch') return `<div class="page-head"><div><div class="eyebrow">Web search</div><h1>MP3 İndir Dur</h1><div class="sub">The website is shown inside DotBase. Search and download using the site's own controls.</div></div><div class="btn-row"><a class="btn primary" href="https://www.mp3indirdur.pro/" target="_blank" rel="noopener noreferrer">${icon('externalLink')}Open website</a></div></div>
-    <div style="height:calc(100vh - 210px);min-height:520px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--panel)">
-      <iframe title="MP3 İndir Dur" src="https://www.mp3indirdur.pro/" style="width:100%;height:100%;border:0;background:white" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-read; clipboard-write"></iframe>
-    </div>
-    <p class="sub" style="margin-top:12px">If the website blocks embedded browsing, use Open website. Only download content you are authorized to use.</p>`;
+  if (tab === 'nicotine' || tab === 'websearch') return renderMp3IndirDur();
   if (!L.length && S.query.trim()) return `<div class="page-head"><div><h1>Music</h1></div></div>` + NicView.slot(0);
   if (!L.length && tab !== 'playlists') return `<div class="page-head"><div><h1>Music</h1></div></div>` + emptyState('music', 'Your music library is empty', 'Drop .mp3 / .m4a / .flac files into your Music folder — they appear here instantly.');
   if (tab === 'home') return musicHome();

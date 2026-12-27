@@ -186,7 +186,24 @@ pub fn run() {
             let core = build_core(app.handle())?;
             let title = window_title(core.mode);
             let suffix = if core.mode == "all" { String::new() } else { format!(".{}", core.mode) };
+            // The embedded MP3 site downloads through the native WebView download event.
+            // Keep those files in the same Music directory DotBase scans as its library.
+            let music_dir = core.store.root().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?.join("Music");
+            std::fs::create_dir_all(&music_dir)?;
             app.manage(core);
+            if let Some(config) = app.config().app.windows.first().cloned() {
+                let target_dir = music_dir.clone();
+                tauri::webview::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                    .on_download(move |_webview, event| {
+                        if let tauri::webview::DownloadEvent::Requested { destination, .. } = event {
+                            let name = destination.file_name().map(|n| n.to_os_string())
+                                .unwrap_or_else(|| "download".into());
+                            *destination = target_dir.join(name);
+                        }
+                        true
+                    })
+                    .build()?;
+            }
             app.manage(voice::Mic::default());
             app.manage(lan::Lan::default());
             app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
