@@ -1,0 +1,47 @@
+name: Publish to DotBase Store
+
+# This repo is private, so computers without a GitHub sign-in cannot see its releases.
+# After every Release run, the installers of the newest release are copied to a release
+# in the public vagres91/dotbase-store, where DotBase Store downloads them.
+# Needs the secret STORE_RELEASE_TOKEN (dotbase-store only, Contents: read and write).
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: publish-store
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_REPO: ${{ github.repository }}
+      STORE_REPO: vagres91/dotbase-store
+    steps:
+      - name: Get the newest installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$SOURCE_REPO" --json tagName --jq .tagName)
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          gh release download "$tag" --repo "$SOURCE_REPO" --dir files --pattern '*.deb' --pattern '*-setup.exe'
+          ls -l files/*.deb files/*-setup.exe
+
+      - name: Publish them in dotbase-store
+        env:
+          GH_TOKEN: ${{ secrets.STORE_RELEASE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret STORE_RELEASE_TOKEN is missing, so $TAG was not published to $STORE_REPO."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$STORE_REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --repo "$STORE_REPO" --clobber
+          else
+            gh release create "$TAG" files/* --repo "$STORE_REPO" --latest --title "DotBase $TAG" --notes "DotBase for Linux (.deb) and Windows (setup .exe)."
+          fi
