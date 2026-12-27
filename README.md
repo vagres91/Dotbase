@@ -3,7 +3,7 @@
 All your media in one app on your computer: music, movies and series, photos, courses, IPTV channels, the night sky and saved pages.
 
 ## What you can do
-- **Music:** your songs, albums and playlists, with lyrics, smart mixes and a mini player.
+- **Music:** your songs, albums and playlists, with lyrics, smart mixes and a mini player. Searching for a song you don't have offers to download it in lossless quality from Soulseek (a hidden [Nicotine+](https://nicotine-plus.org) does the work).
 - **TV:** movies and series with posters, subtitles, "continue watching" and the next episode, plus live **IPTV** with your channel lists, groups and favorites.
 - **Media:** your photos and videos on a timeline, on a map and in "On this day" memories.
 - **Edu:** your courses with progress, notes, a focus timer and flashcards.

@@ -154,6 +154,27 @@
     lanSet: async (on) => ({ enabled: on, running: on, port: 8765, pin: '482913', url: 'http://192.168.1.34:8765', appQr: '', qr: on ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/></svg>' : '' }),
     miniOpen: async () => {}, miniClose: async () => {}, showMain: async () => {}, emit: async () => {}, onEvent: () => {},
     onLibraryChanged: (cb) => { window.__fireChange = cb; },
+    // Preview only: any search finds copies unless it contains "mp3"; the password "wrong" is refused. ?nic=in starts signed in.
+    nicotine: (() => {
+      const inn = new URLSearchParams(location.search).get('nic') === 'in';
+      const st = { state: inn ? 'online' : 'signed_out', user: inn ? 'vagres' : '', downloads: [] };
+      const mk = (id, name, user, more) => ({ id, name, user, size: 31e6, ext: 'flac', duration: 214, rate: 44100, bits: 16, free: true, queue: 0, speed: 2e6, folder: 'Neon Harbor / Blue Hour (2024)', ...more });
+      const found = [mk('f1', '03 Blue Hour', 'kaya'), mk('f2', 'Neon Harbor - Blue Hour', 'lumen', { rate: 96000, bits: 24, size: 78e6, free: false, queue: 4 }), mk('f3', 'Blue Hour', 'orbit77', { ext: 'wav', size: 44e6 })];
+      let at = 0, text = '';
+      setInterval(() => st.downloads.forEach((d) => { if (d.status === 'Queued') d.status = 'Transferring'; else if (d.status === 'Transferring') { d.done = Math.min(d.size, d.done + 4e6); d.speed = 4e6; d.left = (d.size - d.done) / 4e6; if (d.done >= d.size) { d.status = 'Finished'; d.path = music[0].path; } } }), 1000);
+      return async (r) => {
+        if (r.op === 'state') return structuredClone(st);
+        if (r.op === 'login') { st.user = r.user; st.state = 'connecting'; setTimeout(() => { st.state = r.password === 'wrong' ? 'refused' : 'online'; }, 700); }
+        if (r.op === 'connect') st.state = 'online';
+        if (r.op === 'logout') st.state = 'signed_out';
+        if (r.op === 'search') { at = Date.now(); text = r.text; return 1; }
+        if (r.op === 'results') { const none = /mp3/i.test(text), t = Date.now() - at; return { found: none || t < 900 ? [] : found, total: 3, lossy: none ? 12 : 3, done: t > 3000 }; }
+        if (r.op === 'download') { const f = found.find((x) => x.id === r.id); st.downloads.push({ id: f.id, name: f.name + '.' + f.ext, user: f.user, size: f.size, done: 0, speed: 0, left: 0, queue: 0, status: 'Queued', others: 1 }); }
+        if (r.op === 'remove') st.downloads = st.downloads.filter((d) => d.id !== r.id);
+        if (r.op === 'clear') st.downloads = st.downloads.filter((d) => d.status !== 'Finished');
+        window.__nic = st;
+      };
+    })(),
     iptv: (() => {
       const M3U = '#EXTM3U\n' + ['TRT 1|Ulusal', 'TRT Haber|Haber', 'TRT Spor|Spor', 'NTV|Haber', 'Show TV|Ulusal', 'TV8|Ulusal', 'Bloomberg HT|Ekonomi', 'TRT Belgesel|Belgesel', 'DMAX|Belgesel', 'A Spor|Spor', 'Kanal D|Ulusal', 'Star TV|Ulusal']
         .map((x, i) => { const [n, g] = x.split('|'); return `#EXTINF:-1 tvg-id="c${i}" tvg-logo="" group-title="${g}",${n}\nhttps://example.com/live/${i}.m3u8`; }).join('\n');

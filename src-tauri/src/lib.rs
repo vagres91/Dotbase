@@ -12,6 +12,7 @@ mod nowplaying;
 mod nowplaying;
 mod library;
 mod net;
+mod nicotine;
 #[cfg(target_os = "linux")]
 mod osmenu;
 mod pc;
@@ -191,6 +192,7 @@ pub fn run() {
             app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
             app.manage(iptv::Iptv::new(app.path().app_data_dir()?.join("iptv")));
             app.manage(appstore::AppStore::new(&app.path().app_data_dir()?, &app.path().app_cache_dir()?));
+            app.manage(nicotine::Nicotine::new(app.path().app_data_dir()?.join("nicotine")));
             app.manage(pdev::Pdev::new(app.path().app_cache_dir()?));
             #[cfg(target_os = "linux")]
             app.manage(osmenu::OsMenu::default());
@@ -323,6 +325,7 @@ pub fn run() {
             iptv::iptv_remove_stream,
             iptv::iptv_list_text,
             iptv::iptv_external,
+            nicotine::nicotine,
             appstore::store_settings,
             appstore::store_set_settings,
             appstore::store_registry,

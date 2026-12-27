@@ -1,0 +1,4 @@
+Version = "1"
+Authors = ["DotBase"]
+Name = "DotBase bridge"
+Description = "Lets DotBase Music search and download through this hidden Nicotine+."

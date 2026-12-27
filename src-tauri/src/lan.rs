@@ -451,7 +451,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
     let account_only = matches!(
         path.as_str(),
         "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
-            | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv"
+            | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
     ) || path.starts_with("/l/");
     if account_only {
         let current = shared.app.state::<Core>().store.account().map(|a| a.1).unwrap_or_default();
@@ -512,6 +512,28 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
             match pair_offer(body["code"].as_str().unwrap_or("")) {
                 Ok(code) => send_json(&mut out, &json!({ "ok": true, "code": code })),
                 Err(e) => send(&mut out, "400 Bad Request", "application/json", json!({ "error": "code", "message": e }).to_string().as_bytes(), ""),
+            }
+        }
+        // DB Music on the iPhone: search and download songs through this computer. Signing in to
+        // Soulseek happens on the computer only.
+        ("POST", "/api/nicotine") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let answer = match body["op"].as_str() {
+                Some("login" | "logout") | None => Err("Do this on the computer".to_string()),
+                _ => crate::nicotine::call(&shared.app, body),
+            };
+            match answer {
+                Ok(mut v) => {
+                    // The phone knows songs by id, not by where they are on this computer.
+                    for d in v.get_mut("downloads").and_then(Value::as_array_mut).into_iter().flatten() {
+                        let path = d.as_object_mut().and_then(|o| o.remove("path"));
+                        if let Some(p) = path.as_ref().and_then(Value::as_str).filter(|p| !p.is_empty()) {
+                            d["song"] = json!(id_of(p));
+                        }
+                    }
+                    send_json(&mut out, &json!({ "ok": v }))
+                }
+                Err(e) => send_json(&mut out, &json!({ "error": e })),
             }
         }
         ("GET", "/api/now") => send_json(&mut out, &json!({ "now": now_json(&shared.app) })),
