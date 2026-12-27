@@ -68,6 +68,46 @@ pub fn queue_tv_cmd(id: String, cmd: String) {
     }
 }
 
+/// What each TV last reported, so the iPhone can list the TVs too (see /api/sync).
+static TVS: Mutex<Vec<(String, Value, Instant)>> = Mutex::new(Vec::new());
+const TV_SEEN: Duration = Duration::from_secs(8);
+
+fn note_tv(id: &str, tv: &Value) {
+    if let Ok(mut list) = TVS.lock() {
+        list.retain(|(i, _, at)| i != id && at.elapsed() < TV_SEEN);
+        if list.len() < 10 {
+            list.push((id.to_string(), tv.clone(), Instant::now()));
+        }
+    }
+}
+
+/// The TVs that are on right now: id, name and what each one plays.
+fn tvs_json() -> Value {
+    let Ok(list) = TVS.lock() else { return json!([]) };
+    let mut out: Vec<Value> = list
+        .iter()
+        .filter(|(_, _, at)| at.elapsed() < TV_SEEN)
+        .map(|(id, t, _)| {
+            json!({ "id": id, "name": t["name"].as_str().unwrap_or("TV"), "active": t["active"] == true,
+                "playing": t["playing"] == true, "title": t["title"], "artist": t["artist"] })
+        })
+        .collect();
+    // They report at different moments: keep the order steady.
+    out.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    json!(out)
+}
+
+/// Commands the iPhone may send to a TV through this computer.
+fn tv_cmd_ok(cmd: &str) -> bool {
+    if matches!(cmd, "toggle" | "play" | "pause" | "next" | "prev") {
+        return true;
+    }
+    let Some((id, secs)) = cmd.strip_prefix("takeover:").and_then(|r| r.split_once(':')) else { return false };
+    !id.is_empty()
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && secs.parse::<f64>().map(|t| t.is_finite() && t >= 0.0).unwrap_or(false)
+}
+
 fn take_tv_cmds(id: &str) -> Vec<String> {
     let Ok(mut q) = TV_CMDS.lock() else { return Vec::new() };
     let mut mine = Vec::new();
@@ -443,19 +483,26 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
 
     let session: Option<String> = session_of(&req.cookie)
         .and_then(|s| shared.sessions.lock().ok().and_then(|set| set.get(s).cloned()));
+    let is_upload = req.method == "POST" && path == "/api/upload";
     let Some(session) = session else {
+        if is_upload {
+            drain(&mut req, DRAIN_SIGNED_OUT);
+        }
         return send(&mut out, "401 Unauthorized", "application/json", b"{\"error\":\"login\"}", "");
     };
     // Connecting another device (sync, handoff, upload) needs the same account on both sides;
     // the PIN only opens the browser remote page.
     let account_only = matches!(
         path.as_str(),
-        "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
+        "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/tv/cmd" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
             | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
     ) || path.starts_with("/l/");
     if account_only {
         let current = shared.app.state::<Core>().store.account().map(|a| a.1).unwrap_or_default();
         if session.is_empty() || current.is_empty() || !same(&session, &current) {
+            if is_upload {
+                drain(&mut req, DRAIN_SIGNED_OUT);
+            }
             return send(&mut out, "401 Unauthorized", "application/json", b"{\"error\":\"account\"}", "");
         }
     }
@@ -545,7 +592,21 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
                 let _ = shared.app.emit("phone-state", phone);
             }
             let cmds: Vec<String> = PHONE_CMDS.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
-            send_json(&mut out, &json!({ "now": now_json(&shared.app), "cmds": cmds }))
+            send_json(&mut out, &json!({ "now": now_json(&shared.app), "cmds": cmds, "tvs": tvs_json() }))
+        }
+        // The iPhone presses a button for a TV, or sends it a song ("takeover:<song id>:<seconds>").
+        ("POST", "/api/tv/cmd") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let (id, cmd) = (body["id"].as_str().unwrap_or(""), body["cmd"].as_str().unwrap_or(""));
+            if !tv_cmd_ok(cmd) {
+                return send(&mut out, "400 Bad Request", "application/json", b"{\"error\":\"cmd\"}", "");
+            }
+            let on = TVS.lock().map(|l| l.iter().any(|(i, _, at)| i == id && at.elapsed() < TV_SEEN)).unwrap_or(false);
+            if !on {
+                return send(&mut out, "404 Not Found", "application/json", b"{\"error\":\"tv\"}", "");
+            }
+            queue_tv_cmd(id.to_string(), cmd.to_string());
+            send_json(&mut out, &json!({ "ok": true }))
         }
         // A TV, every second or two: what it plays (its row in Devices), and it gets back the
         // commands pressed there.
@@ -555,6 +616,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
             if id.is_empty() || id.len() > 64 {
                 return send(&mut out, "400 Bad Request", "application/json", b"{\"error\":\"id\"}", "");
             }
+            note_tv(&id, &tv);
             let _ = shared.app.emit("tv-state", tv);
             send_json(&mut out, &json!({ "cmds": take_tv_cmds(&id) }))
         }
@@ -900,6 +962,16 @@ fn clean_name(s: &str) -> String {
     t.chars().take(150).collect()
 }
 
+/// Reads and drops what is left of an upload's body, up to `max` bytes.
+fn drain(req: &mut Request, max: u64) {
+    let _ = req.reader.get_ref().set_read_timeout(Some(Duration::from_secs(15)));
+    let left = req.length.min(max);
+    let _ = io::copy(&mut (&mut req.reader).take(left), &mut io::sink());
+}
+
+/// A signed-out phone gets its 401 (and signs in again) instead of a reset connection.
+const DRAIN_SIGNED_OUT: u64 = 64 * 1024 * 1024;
+
 /// POST /api/upload?name=Song.mp3[&dir=Artist/Album] — a song sent from the phone.
 /// Saved under <library>/Music/From iPhone/…; an existing file is never overwritten.
 fn upload(out: &mut TcpStream, req: &mut Request, app: &AppHandle) -> io::Result<()> {
@@ -929,8 +1001,10 @@ fn upload(out: &mut TcpStream, req: &mut Request, app: &AppHandle) -> io::Result
     }
     let dest = dir.join(&name);
     if dest.exists() {
-        // Already there: drain nothing more, just say so.
-        return send_json(out, &json!({ "ok": true, "exists": true }));
+        // Already there. Take the rest of the request first: answering and closing while the
+        // phone is still sending resets the connection, and the phone sees a failed upload.
+        drain(req, MAX_UPLOAD);
+        return send_json(out, &json!({ "ok": true, "exists": true, "id": id_of(&dest.to_string_lossy()) }));
     }
     std::fs::create_dir_all(&dir)?;
     let part = dir.join(format!(".{name}.part"));
@@ -944,7 +1018,8 @@ fn upload(out: &mut TcpStream, req: &mut Request, app: &AppHandle) -> io::Result
     match result {
         Ok(n) if n == req.length => {
             std::fs::rename(&part, &dest)?;
-            send_json(out, &json!({ "ok": true }))
+            // The id tells the phone which song this is, whatever its tags or merged artist say.
+            send_json(out, &json!({ "ok": true, "id": id_of(&dest.to_string_lossy()) }))
         }
         _ => {
             let _ = std::fs::remove_file(&part);
@@ -1164,6 +1239,21 @@ mod tests {
         assert_eq!(super::take_tv_cmds("tv-a"), vec!["toggle", "seek:42"]);
         assert!(super::take_tv_cmds("tv-a").is_empty());
         assert_eq!(super::take_tv_cmds("tv-b"), vec!["next"]);
+    }
+
+    #[test]
+    fn iphone_sees_tvs_and_sends_to_them() {
+        note_tv("tv-1", &json!({ "id": "tv-1", "name": "Samsung TV", "active": true, "playing": true, "title": "Run" }));
+        note_tv("tv-1", &json!({ "id": "tv-1", "name": "Samsung TV", "active": true, "playing": false, "title": "Run" }));
+        let list = tvs_json();
+        let mine: Vec<&Value> = list.as_array().unwrap().iter().filter(|t| t["id"] == "tv-1").collect();
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0]["playing"], false);
+        assert!(tv_cmd_ok("toggle"));
+        assert!(tv_cmd_ok(&format!("takeover:{}:12.5", id_of("/home/a/Müzik/x.mp3"))));
+        assert!(!tv_cmd_ok("takeover::1"));
+        assert!(!tv_cmd_ok("takeover:abc:NaN"));
+        assert!(!tv_cmd_ok("handoff"));
     }
 
     #[test]
