@@ -1,6 +1,6 @@
 [package]
 name = "dotbase"
-version = "4.1.1"
+version = "4.2.0"
 description = "DotBase"
 authors = ["Alchemia Development"]
 edition = "2021"
@@ -46,3 +46,9 @@ tauri-plugin-opener = "2"
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3"
 gtk = "0.19"
+# DotBase's menus in the desktop's top bar (KDE global menu).
+zbus = "5"
+gdk-wayland-sys = { package = "gdkwayland-sys", version = "0.19" }
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }

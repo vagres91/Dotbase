@@ -12,6 +12,8 @@ mod nowplaying;
 mod nowplaying;
 mod library;
 mod net;
+#[cfg(target_os = "linux")]
+mod osmenu;
 mod pc;
 mod pdev;
 mod server;
@@ -190,6 +192,8 @@ pub fn run() {
             app.manage(iptv::Iptv::new(app.path().app_data_dir()?.join("iptv")));
             app.manage(appstore::AppStore::new(&app.path().app_data_dir()?, &app.path().app_cache_dir()?));
             app.manage(pdev::Pdev::new(app.path().app_cache_dir()?));
+            #[cfg(target_os = "linux")]
+            app.manage(osmenu::OsMenu::default());
             let mut hwnd = None;
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -278,6 +282,8 @@ pub fn run() {
             commands::mini_open,
             commands::mini_close,
             commands::show_main,
+            #[cfg(target_os = "linux")]
+            osmenu::os_menu,
             commands::media_import,
             pc::pc_status,
             pc::pc_connect,

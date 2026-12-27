@@ -98,6 +98,9 @@
     miniOpen: () => invoke('mini_open'),
     miniClose: () => invoke('mini_close'),
     showMain: () => invoke('show_main'),
+    // Linux: DotBase's menus in the desktop's top bar (osmenu.js).
+    osMenu: (items) => invoke('os_menu', { items }),
+    onMenuAction: (cb) => on('menu-action', cb),
     // DotBase Link: saved pages, categories, the private browser and the encrypted Secret section.
     link: {
       library: () => invoke('link_library'),

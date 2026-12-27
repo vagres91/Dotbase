@@ -532,5 +532,5 @@ const LinkView = (() => {
   window.dotbase?.onEvent?.('link-changed', async () => { await load(); if (document.body.dataset.cat === 'link' || document.body.dataset.cat === 'home') rerender(); });
   load().then(() => { if (document.body.dataset.cat === 'home') rerender(); });
 
-  return { tabs, counts, homeCount, sideFoot, bindSidebar, render, setContext: (ctx) => { C = ctx; } };
+  return { tabs, counts, homeCount, sideFoot, bindSidebar, render, action, setContext: (ctx) => { C = ctx; } };
 })();

@@ -22,6 +22,8 @@
     if (a === 'full') win.isFullscreen().then((on) => setFull(!on));
   };
 
+  window.WinBar = { toggleFull: () => run('full') };   // View → Full screen in the desktop's top bar (osmenu.js)
+
   function mount() {
     const toolbar = document.querySelector('[data-winbar="inline"]');
     let host;

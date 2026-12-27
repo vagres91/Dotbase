@@ -438,17 +438,19 @@ function backupFieldHTML() {
   return `<div class="field"><label>Backup</label><div class="row"><button class="btn" id="stExport">${icon('download')}Export…</button><button class="btn" id="stImport">${icon('upload')}Restore…</button></div>
     <div class="hint">One file with favorites, play counts, playlists, YouTube lists, watch progress and settings. Restoring replaces them on this device (your DotBase folder path is kept).</div></div>`;
 }
+async function backupExport() {
+  try { const p = await api.backupExport(); if (p) toast('music', 'Backup saved', p); } catch (e) { toast('music', 'Backup failed', String(e)); }
+}
+async function backupRestore(done) {           // done: closes the dialog it was started from
+  try {
+    if (!(await api.confirm('Restore from a backup file? Your current favorites, play counts, playlists and settings will be replaced.'))) return;
+    const st = await api.backupImport(); if (!st) return;
+    Object.assign(S, { settings: st.settings, playlists: st.playlists || [], progress: st.progress || {}, recent: st.recent || [], yt: st.yt || [] });
+    applyTheme(S.settings.theme); applyVolAll(); lyCache.clear(); done(); render(); renderPlayer(); renderFull();
+    toast('music', 'Backup restored', 'Favorites, playlists and settings are back');
+  } catch (e) { toast('music', 'Restore failed', String(e)); }
+}
 function bindBackup(bg) {
-  $('#stExport', bg).onclick = async () => {
-    try { const p = await api.backupExport(); if (p) toast('music', 'Backup saved', p); } catch (e) { toast('music', 'Backup failed', String(e)); }
-  };
-  $('#stImport', bg).onclick = async () => {
-    try {
-      if (!(await api.confirm('Restore from a backup file? Your current favorites, play counts, playlists and settings will be replaced.'))) return;
-      const st = await api.backupImport(); if (!st) return;
-      Object.assign(S, { settings: st.settings, playlists: st.playlists || [], progress: st.progress || {}, recent: st.recent || [], yt: st.yt || [] });
-      applyTheme(S.settings.theme); applyVolAll(); lyCache.clear(); bg.remove(); render(); renderPlayer(); renderFull();
-      toast('music', 'Backup restored', 'Favorites, playlists and settings are back');
-    } catch (e) { toast('music', 'Restore failed', String(e)); }
-  };
+  $('#stExport', bg).onclick = backupExport;
+  $('#stImport', bg).onclick = () => backupRestore(() => bg.remove());
 }

@@ -86,6 +86,7 @@ async function init() {
   if (api.onPhoneState) api.onPhoneState(onPhoneState);
   if (api.onTvState) api.onTvState(onTvState);
   initNowPlaying();
+  OsMenu.init();
   LinkView.setContext(linkCtx());
   IptvView.setContext(linkCtx());
   StoreView.setContext(storeCtx());
@@ -137,9 +138,10 @@ function applyTheme(t) {
   try { localStorage.setItem('db.theme', th); } catch {}
   const b = $('#btnTheme');
   if (b) { b.innerHTML = icon(th === 'light' ? 'moon' : 'sun'); b.title = th === 'light' ? 'Switch to dark mode' : 'Switch to light mode'; }
+  OsMenu.update();
 }
-async function toggleTheme() {
-  const next = resolveTheme(S.settings.theme) === 'light' ? 'dark' : 'light';
+function toggleTheme() { return setTheme(resolveTheme(S.settings.theme) === 'light' ? 'dark' : 'light'); }
+async function setTheme(next) {
   S.settings = { ...S.settings, theme: next };
   try { localStorage.setItem('db.themeChosen', '1'); } catch {}
   applyTheme(next);
@@ -214,6 +216,7 @@ function render(light) {
   hydrateThumbs();
   hydrateTint();
   updatePlayingRows();
+  OsMenu.update();
 }
 // Albüm / playlist / sanatçı sayfasının arka plan ışığı: kapak renklerinden (oynatıcıdaki gibi); tema CSS'te uyarlanır.
 function hydrateTint() {
@@ -566,6 +569,7 @@ function mediaKey(k) {
   npCommand(k);
 }
 function renderPlayer() {
+  OsMenu.update();
   const t = P.queue[P.idx], el = $('#player');
   // The iPhone or the TV is the one playing (DB Music): the bar shows and controls it.
   if (activeRemote() && (!t || audio().paused)) { renderPhoneBar(); return; }
