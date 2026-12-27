@@ -11,6 +11,7 @@ import secrets
 import socket
 import threading
 import time
+import unicodedata
 
 from pynicotine.config import config
 from pynicotine.core import core
@@ -37,6 +38,8 @@ TRY_NEXT = 60        # seconds in someone's queue before trying the next person
 FOLDER_TIME = 20     # seconds for a sender to list an album folder, asked twice
 MAX_REQUEST = 64 * 1024
 MAX_FOUND = 4000
+ARTIST_SONGS = 5        # this many different songs with the words only in their folders: an artist search
+MAX_ARTIST_SONGS = 150
 ALBUM_SONGS = range(3, 81)
 HOME = "Nicotine+"   # the folder in Music; each album gets its own folder in it
 COVERS = {"cover", "folder", "front"}
@@ -53,6 +56,19 @@ def words(text):
 
 def key_of(user, path):
     return hashlib.sha256(f"{user}\0{path}".encode("utf-8", "replace")).hexdigest()[:20]
+
+
+def folded(text):
+    """Words without accents, so "ebru gundes" matches "Ebru Gündeş"."""
+    plain = unicodedata.normalize("NFKD", text.casefold().replace("ı", "i"))
+    return set(words("".join(c for c in plain if not unicodedata.combining(c))))
+
+
+def song_name(path):
+    """'01 - Ferdi Tayfur - Bana Sor.mp3' → 'Bana Sor'."""
+    stem = base_name(path).rpartition(".")[0]
+    stem = re.sub(r"^\s*(\d{1,2}-)?\d{1,3}(?=\D)[\s._)-]*", "", stem) or stem
+    return (stem.rpartition(" - ")[2] or stem).strip() or stem
 
 
 def base_name(path):
@@ -387,6 +403,24 @@ class Plugin(BasePlugin):
             "free": items[0]["free"], "queue": items[0]["queue"], "copies": len(album["copies"]),
         }
 
+    def artist_songs(self, search, everything=False):
+        """For a search like "ferdi tayfur": each song once (its best copy), the most shared songs first.
+        It counts as an artist search when the words are in the folders, not in most song names."""
+        best = {}
+        for item in self.best_first(search, everything):
+            title = item["title"]
+            if not title:
+                continue
+            if title in best:
+                best[title]["copies"] += 1
+            else:
+                best[title] = {"item": item, "copies": 0}
+        songs = sorted(best.values(), key=lambda s: (-s["copies"], -s["item"]["score"]))
+        want = folded(" ".join(search["words"]))
+        named = sum(1 for s in songs if want <= folded(s["item"]["title"]))
+        artist = len(songs) >= ARTIST_SONGS and named * 4 <= len(songs)
+        return songs if artist else []
+
     def op_results(self, request):
         search = self.searches.get(request.get("search"))
         if search is None:
@@ -399,9 +433,15 @@ class Plugin(BasePlugin):
             found.append({**{k: item[k] for k in shown}, "name": base_name(item["path"]).rpartition(".")[0],
                           "folder": " / ".join(folder)})
         albums = [self.show_album(a) for a in self.albums(search, everything)[:12]]
+        songs = []
+        for s in self.artist_songs(search, everything)[:MAX_ARTIST_SONGS]:
+            item = s["item"]
+            songs.append({**{k: item[k] for k in shown}, "name": song_name(item["path"]), "copies": s["copies"],
+                          "folder": " / ".join(item["path"].split("\\")[-3:-1])})
         # "artist album" → the album first; a search for a song that is also an album's name → the song first.
         song = any(search["words"] <= set(words(f["name"])) for f in found[:5])
         return {"found": found, "albums": albums, "first": "album" if albums and not song else "song",
+                "songs": songs, "artist": bool(songs),
                 "total": len(search["found"]) - search["lossy"], "lossy": search["lossy"],
                 "done": time.monotonic() - search["at"] > SEARCH_TIME}
 
