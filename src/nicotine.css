@@ -1,0 +1,38 @@
+/* ================= DotBase Music · Downloads ================= */
+.nic:not(:empty) { margin: 22px 0 26px; padding: 20px 22px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.nic-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.nic-head .btn { flex: none; }
+.nic h3, .nic-card h3 { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.nic p, .nic-card p { color: var(--muted); font-size: 13.5px; line-height: 1.5; margin-top: 4px; }
+.nic-card { padding: 18px 20px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.nic-card .btn { margin-top: 12px; }
+.nic .nic-card { margin-top: 14px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.nic-row { display: flex; align-items: center; gap: 12px; }
+.nic-row p { margin: 0; }
+.nic-sign p { max-width: 640px; }
+.nic-sign .hint { font-size: 12px; }
+.nic-fields { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+.nic-fields input { flex: 1 1 180px; max-width: 260px; height: 38px; padding: 0 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line-2); color: var(--text); font-size: 14px; outline: none; }
+.nic-fields input:focus { border-color: var(--accent); }
+.nic-fields .btn { margin: 0; }
+.nic-item { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.nic-item:last-child { border-bottom: 0; }
+.nic .nic-item:last-child { padding-bottom: 0; }
+.nic-item.best { margin-top: 8px; }
+.nic-item .btn { flex: none; }
+.nic-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.nic-ic svg { width: 18px; height: 18px; }
+.nic-ic.ok { background: rgba(34, 197, 139, .15); color: #22c58b; }
+.nic-ic.bad { background: rgba(229, 72, 77, .15); color: #e5484d; }
+.nic-tx { flex: 1; min-width: 0; }
+.nic-tx b, .nic-tx span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nic-tx b { font-size: 14px; font-weight: 600; }
+.nic-tx span { color: var(--muted); font-size: 12.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.nic p.nic-bad, .nic-card p.nic-bad, .nic-tx .nic-bad, .nic-bad { color: #e5484d; }
+.nic-bar { height: 4px; border-radius: 4px; background: var(--line-2); margin-top: 8px; overflow: hidden; }
+.nic-bar i { display: block; height: 100%; background: var(--accent); transition: width .6s linear; }
+.nic-more { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.nic-who { align-self: center; }
+.nic-spin { display: inline-block; flex: none; width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: nicspin .8s linear infinite; }
+@keyframes nicspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nic-spin { animation-duration: 3s; } .nic-bar i { transition: none; } }

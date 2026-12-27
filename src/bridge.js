@@ -137,6 +137,8 @@
       listText: (id) => invoke('iptv_list_text', { id }),
       external: (url, title) => invoke('iptv_external', { url, title })
     },
+    // Downloads in Music: a hidden Nicotine+ (nicotine.js).
+    nicotine: (request) => invoke('nicotine', { request }),
     // DotBase Store: registry + GitHub Releases, .deb via pkexec, .exe on Windows, .wgt to the TV via sdb / tizen.
     store: {
       settings: () => invoke('store_settings'),

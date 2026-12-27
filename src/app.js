@@ -15,7 +15,7 @@ const url = (p) => api.fileUrl(p);
 
 // ---------- Kategori tanımları ----------
 const CATS = {
-  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart']] },
+  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['nicotine', 'Downloads', 'download']] },
   tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor'], ['iptv', 'IPTV', 'antenna']] },
   photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
   star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
@@ -216,6 +216,7 @@ function render(light) {
   hydrateThumbs();
   hydrateTint();
   updatePlayingRows();
+  NicView.mount();
   OsMenu.update();
 }
 // Albüm / playlist / sanatçı sayfasının arka plan ışığı: kapak renklerinden (oynatıcıdaki gibi); tema CSS'te uyarlanır.
@@ -276,7 +277,7 @@ function folderName(cat) {
 }
 function sideCounts(cat) {
   const L = S.lib[cat] || [];
-  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length };
+  if (cat === 'music') return { songs: L.length, albums: groupBy(L, t => t.album || 'Unknown Album').size, playlists: S.playlists.length, artists: groupBy(L, t => t.artist || 'Unknown Artist').size, favorites: favTracks().length, nicotine: NicView.active() || null };
   if (cat === 'tv') { const m = tvSplit(); return { movies: m.movies.length, series: groupBy(m.series, seriesKey).size, shows: m.shows.length, iptv: IptvView.count() || null }; }
   if (cat === 'photos') return { all: L.length, videos: L.filter(x => x.type === 'video').length, photos: L.filter(x => x.type === 'image').length, places: L.filter(x => x.lat != null).length || null, dupes: S._dupes ? S._dupes.length : null };
   if (cat === 'link') return LinkView.counts();
@@ -347,15 +348,16 @@ function renderHome() {
 
 function renderGlobalSearch() {
   const groups = [
-    ...(IOS ? [] : [['music', filterQ(S.lib.music, ['name', 'title', 'artist', 'album'])]]),
+    ...(IOS ? [] : [['music', findSongs(S.lib.music)]]),
     ['tv', filterQ(S.lib.tv)], ['edu', filterQ(S.lib.edu, ['name', 'sub'])], ['photos', filterQ(S.lib.photos)]
   ].filter(g => g[1].length);
-  if (!groups.length) return `<div class="empty"><h3>No results for “${esc(S.query)}”</h3></div>`;
+  const more = IOS ? '' : NicView.slot((groups.find(g => g[0] === 'music') || [0, []])[1].length);
+  if (!groups.length) return more || `<div class="empty"><h3>No results for “${esc(S.query)}”</h3></div>`;
   return `<div class="page-head"><div><div class="eyebrow">Search</div><h1>“${esc(S.query)}”</h1></div></div>` +
     groups.map(([cat, items]) => `<div class="results-group"><div class="section-title">${CATS[cat].label}<small>${items.length} results</small></div>
       ${items.slice(0, 8).map(it => `<div class="result-row" data-open="${cat}" data-path="${esc(it.path)}">
         <div class="sq" ${it.type === 'video' ? `data-thumb="${esc(it.path)}"` : ''} style="${it.type === 'image' ? `background-image:url('${url(it.path)}')` : `color:${CATS[cat].color};background-color:${CATS[cat].color}1f`}">${cat === 'music' ? art(it) : it.type === 'image' || it.type === 'video' ? '' : icon(CATS[cat].icon)}</div>
-        <div><b>${esc(it.title || it.name)}</b><span>${esc(it.artist || it.sub || it.folder || CATS[cat].label)}</span></div></div>`).join('')}</div>`).join('');
+        <div><b>${esc(it.title || it.name)}</b><span>${esc(it.artist || it.sub || it.folder || CATS[cat].label)}</span></div></div>`).join('')}</div>`).join('') + more;
 }
 
 // ================= MUSIC =================
@@ -363,16 +365,18 @@ function renderMusic() {
   const L = S.lib.music;
   const tab = S.tab.music;
   if (S.detail) return renderMusicDetail();
+  if (tab === 'nicotine') return NicView.render();
+  if (!L.length && S.query.trim()) return `<div class="page-head"><div><h1>Music</h1></div></div>` + NicView.slot(0);
   if (!L.length && tab !== 'playlists') return `<div class="page-head"><div><h1>Music</h1></div></div>` + emptyState('music', 'Your music library is empty', 'Drop .mp3 / .m4a / .flac files into your Music folder — they appear here instantly.');
   if (tab === 'home') return musicHome();
   if (tab === 'favorites') return musicFavorites();
   if (tab === 'stats') return musicStats();
   if (tab === 'songs') {
-    const list = filterQ(L, ['name', 'title', 'artist', 'album']);
+    const list = findSongs(L);
     const total = list.reduce((a, t) => a + (t.duration || 0), 0);
     return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Songs</h1><div class="sub">${list.length} tracks · ${Math.round(total / 60)} min</div></div>
       <div class="btn-row"><button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle</button><button class="btn primary" data-act="play-all">${icon('play')}Play all</button></div></div>
-      ${trackTable(list)}`;
+      ${S.query.trim() ? songResults(list) : trackTable(list)}`;
   }
   if (tab === 'albums') {
     const g = [...groupBy(filterQ(L, ['album', 'artist', 'name']), t => t.album || 'Unknown Album')].sort((a, b) => natural(a[0], b[0]));
@@ -399,6 +403,7 @@ function renderMusic() {
   }
   return '';
 }
+const songResults = (list) => (list.length ? trackTable(list) : '') + NicView.slot(list.length);   // + "not in your library, but you can download it"
 const findTrack = (p) => S.lib.music.find(t => t.path === p);
 
 function renderMusicDetail() {
@@ -1691,6 +1696,7 @@ function bindTop() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => render(true), 120);   // her tuşta değil, yazmayı bırakınca; logo/sidebar yeniden çizilmez
   };
+  inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { clearTimeout(searchTimer); S.query = inp.value; if (S.view !== 'star') render(true); NicView.enter(); } };
   $('#searchClear').onclick = (e) => { e.preventDefault(); inp.value = ''; inp.oninput(); inp.focus(); };
   $('#btnSettings').onclick = openSettings;
   $('#btnProfile').onclick = IOS ? openComputer : openProfile;   // iPhone: the account is the computer's
@@ -1904,8 +1910,8 @@ function musicHome() {
   const head = (sub) => { const h = new Date().getHours(); return `<div class="page-head"><div><div class="eyebrow">Music</div><h1>${h < 6 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}</h1><div class="sub">${sub}</div></div>
     <div class="btn-row"><button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle all</button><button class="btn primary" data-act="play-all">${icon('play')}Play all</button></div></div>`; };
   if (S.query.trim()) {
-    const list = filterQ(L, ['name', 'title', 'artist', 'album']);
-    return head(`${list.length} results`) + trackTable(list);
+    const list = findSongs(L);
+    return head(`${list.length} results`) + songResults(list);
   }
   S._lastList = L.slice();
   const albums = groupBy(L, t => t.album || 'Unknown Album'), artists = groupBy(L, t => t.artist || 'Unknown Artist');
