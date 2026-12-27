@@ -55,7 +55,7 @@ function renderSmart(key) {
   return `<div class="tint" id="tint" data-static="1" style="--c1:${m.c[0]};--c2:${m.c[1]};--c3:${m.c[0]};--c4:${m.c[1]}"><i></i><i></i><i></i><i></i></div><button class="btn" data-act="back" style="margin-bottom:20px">${icon('left')}Back</button>
     <div class="hero-music"><div class="art">${smartArt(key, 'big')}</div>
       <div><div class="eyebrow">Smart playlist</div><h1>${m.name}</h1><div class="muted">${esc(m.desc)} · ${tracks.length} songs · ${Math.round(total / 60)} min</div>
-      ${tracks.length ? `<div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-detail">${icon('play')}Play</button><button class="btn" data-act="shuffle-detail">${icon('shuffle')}Shuffle</button><button class="btn" data-smart-save="${key}">${icon('plus')}Save as playlist</button></div>` : ''}</div></div>
+      ${tracks.length ? `<div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-detail">${icon('play')}Play</button><button class="btn" data-act="shuffle-detail">${icon('shuffle')}Shuffle</button><button class="btn" data-smart-save="${key}">${icon('plus')}Save as playlist</button>${tracks.length > 1 ? MusicSort.button('smart') : ''}</div>` : ''}</div></div>
     ${tracks.length ? trackTable(tracks) : `<div class="empty"><h3>Nothing here yet</h3><p>This list fills up as you listen.</p></div>`}`;
 }
 document.addEventListener('click', async (e) => {

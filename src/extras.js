@@ -250,7 +250,7 @@ function musicFavorites() {
   const hero = `<div class="tint" id="tint" data-static="1" style="--c1:#ff5b37;--c2:#ff8a3d;--c3:#ff3d5a;--c4:#ffb347"><i></i><i></i><i></i><i></i></div>
     <div class="hero-music"><div class="art fav-art">${icon('starAz')}</div>
       <div><div class="eyebrow">Library</div><h1>Favorites</h1><div class="muted">${list.length ? `${list.length} songs · ${Math.round(total / 60)} min` : 'Your starred songs'}</div>
-      ${list.length ? `<div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-all">${icon('play')}Play all</button><button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle</button></div>` : ''}</div></div>`;
+      ${list.length ? `<div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-all">${icon('play')}Play all</button><button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle</button>${list.length > 1 ? MusicSort.button('favorites') : ''}</div>` : ''}</div></div>`;
   if (!list.length) return hero + emptyState('music', 'No favorites yet', 'Tap the star next to a song to keep it here.');
   return hero + trackTable(list);
 }

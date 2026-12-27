@@ -54,7 +54,6 @@ const S = {
   query: '',
   zoom: 150,
   durations: {},
-  sort: null,              // müzik tablosu sıralaması { key, dir }
   profile: {}
 };
 
@@ -174,7 +173,7 @@ function go(view, tab) {
     else if (view !== S.mode) return;
   }
   if (view !== S.view && view !== 'home') worldDot(view);
-  S.view = view; S.detail = null; S.sort = null;
+  S.view = view; S.detail = null;
   if (tab) S.tab[view] = tab;
   S.query = ''; $('#search').value = ''; $('#searchClear').hidden = true; $('#searchKbd').hidden = false;
   render();
@@ -239,7 +238,7 @@ function renderLogo() {
 
 // Yan menü ve içerikteki sekme düğmeleri. Yan menü tek başına yeniden çizildiğinde de çağrılır.
 function bindTabButtons() {
-  $$('[data-tab]').forEach(b => b.onclick = (e) => { e.stopPropagation(); S.tab[S.view] = b.dataset.tab; S.detail = null; S.sort = null; S.flashDeck = null; render(); $('#main').scrollTop = 0; });
+  $$('[data-tab]').forEach(b => b.onclick = (e) => { e.stopPropagation(); S.tab[S.view] = b.dataset.tab; S.detail = null; S.flashDeck = null; render(); $('#main').scrollTop = 0; });
   $$('[data-open-folder]').forEach(b => b.onclick = () => api.openFolder(b.dataset.openFolder));
 }
 // World rail: one dot per world, always one click away (desktop, full DotBase only).
@@ -377,12 +376,12 @@ function renderMusic() {
     const list = findSongs(L);
     const total = list.reduce((a, t) => a + (t.duration || 0), 0);
     return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Songs</h1><div class="sub">${list.length} tracks · ${Math.round(total / 60)} min</div></div>
-      <div class="btn-row"><button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle</button><button class="btn primary" data-act="play-all">${icon('play')}Play all</button></div></div>
+      <div class="btn-row">${S.query.trim() ? '' : MusicSort.button('songs')}<button class="btn" data-act="shuffle-all">${icon('shuffle')}Shuffle</button><button class="btn primary" data-act="play-all">${icon('play')}Play all</button></div></div>
       ${S.query.trim() ? songResults(list) : trackTable(list)}`;
   }
   if (tab === 'albums') {
-    const g = [...groupBy(filterQ(L, ['album', 'artist', 'name']), t => t.album || 'Unknown Album')].sort((a, b) => natural(a[0], b[0]));
-    return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Albums</h1><div class="sub">${g.length} albums</div></div></div>
+    const g = MusicSort.albums([...groupBy(filterQ(L, ['album', 'artist', 'name']), t => t.album || 'Unknown Album')]);
+    return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Albums</h1><div class="sub">${g.length} albums</div></div><div class="btn-row">${MusicSort.button('albums')}</div></div>
       <div class="cards">${g.map(([name, tr]) => { const c = tr.find(t => t.cover) || tr[0];
         return `<div class="card" data-detail="album" data-key="${esc(name)}"><div class="art">${art(c)}<div class="play-fab" data-play-group="album" data-key="${esc(name)}">${icon('play')}</div></div>
         <h4>${esc(name)}</h4><p>${esc(tr[0].artist || 'Unknown Artist')} · ${tr.length} songs</p></div>`; }).join('')}</div>`;
@@ -394,10 +393,10 @@ function renderMusic() {
         return `<div class="card round" data-detail="artist" data-key="${esc(name)}"><div class="art">${art(c)}<button class="art-more" data-art-menu="${esc(name)}" title="Merge / rename artist">${icon('more')}</button></div><h4>${esc(name)}</h4><p>${tr.length} songs</p></div>`; }).join('')}</div>`;
   }
   if (tab === 'playlists') {
-    return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Playlists</h1><div class="sub">${S.playlists.length} playlists</div></div></div>
+    return `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Playlists</h1><div class="sub">${S.playlists.length} playlists</div></div>${S.playlists.length > 1 ? `<div class="btn-row">${MusicSort.button('playlists')}</div>` : ''}</div>
       ${smartRowHTML()}<div class="pl-list">
         <div class="pl-item new" data-act="new-playlist"><div class="mosaic">${icon('plus')}</div><div><h4>New playlist</h4><p>Create a collection</p></div></div>
-        ${S.playlists.map(p => { const tr = p.tracks.map(findTrack).filter(Boolean);
+        ${MusicSort.playlists(S.playlists).map(p => { const tr = p.tracks.map(findTrack).filter(Boolean);
           const covers = tr.slice(0, 4);
           return `<div class="pl-item" data-detail="playlist" data-key="${esc(p.id)}"><div class="mosaic ${p.cover ? 'has-cover' : ''}">${p.cover ? `<img src="${url(p.cover)}" alt="">` : covers.length ? covers.map(t => art(t)).join('') + '<div></div>'.repeat(Math.max(0, 4 - covers.length)) : `<div style="grid-column:span 2;display:grid;place-items:center;color:var(--music)">${icon('listMusic')}</div>`}</div>
           <div><h4>${esc(p.name)}</h4><p>${tr.length} songs · ${Math.round(tr.reduce((a, t) => a + (t.duration || 0), 0) / 60)} min</p></div></div>`; }).join('')}
@@ -423,13 +422,14 @@ function renderMusicDetail() {
   return `<div class="tint" id="tint"><i></i><i></i><i></i><i></i></div><button class="btn" data-act="back" style="margin-bottom:20px">${icon('left')}Back</button>
     <div class="hero-music"><div class="art" ${kind === 'artist' ? 'style="border-radius:50%"' : ''}>${art(cover || { name: title })}</div>
       <div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1><div class="muted">${esc(sub)}</div>
-      <div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-detail">${icon('play')}Play</button><button class="btn" data-act="shuffle-detail">${icon('shuffle')}Shuffle</button>
+      <div class="btn-row" style="margin-top:18px"><button class="btn primary" data-act="play-detail">${icon('play')}Play</button><button class="btn" data-act="shuffle-detail">${icon('shuffle')}Shuffle</button>${tracks.length > 1 ? MusicSort.button(kind) : ''}
       ${kind === 'playlist' ? `<button class="btn" data-act="pl-cover">${icon('photos')}Cover</button>${pl && pl.cover ? `<button class="btn" data-act="pl-cover-rm">${icon('x')}Remove cover</button>` : ''}<button class="btn" data-act="pl-rename">${icon('pencil')}Rename</button><button class="btn" data-act="delete-playlist">${icon('trash')}Delete</button>` : ''}
       ${kind === 'artist' ? `<button class="btn" data-art-menu="${esc(key)}">${icon('merge')}Merge / rename</button>` : ''}</div>
       ${merged.length ? `<div class="merged-chips"><span>Includes</span>${merged.map(m => `<button class="chip" data-unmerge="${esc(m)}" title="Separate again">${esc(m)}${icon('x')}</button>`).join('')}</div>` : ''}</div></div>
     ${tracks.length ? trackTable(tracks, kind === 'playlist') : `<div class="empty"><h3>No songs yet</h3><p>Use the ··· menu on any song to add it here.</p></div>`}`;
 }
-function detailTracks() {
+function detailTracks() { return MusicSort.tracks(detailTracks0(), S.detail.kind); }
+function detailTracks0() {
   const { kind, key } = S.detail;
   if (kind === 'smart') return smartTracks(key);
   if (kind === 'album') return S.lib.music.filter(t => (t.album || 'Unknown Album') === key).sort((a, b) => (a.track || 0) - (b.track || 0));
@@ -437,32 +437,13 @@ function detailTracks() {
   const p = S.playlists.find(p => p.id === key); return p ? p.tracks.map(findTrack).filter(Boolean) : [];
 }
 
-function sortList(list) {
-  if (!S.sort) return list;
-  const { key, dir } = S.sort, m = dir === 'asc' ? 1 : -1;
-  const val = { title: t => t.title || t.name, artist: t => t.artist || 'Unknown Artist', album: t => t.album || '', dur: t => t.duration || 0 }[key];
-  if (!val) return list;
-  return list.slice().sort((a, b) => {
-    const x = val(a), y = val(b);
-    if (key === 'dur') return (x - y) * m;
-    if (!x || !y) return !x && !y ? 0 : !x ? 1 : -1;      // boş değerler (albüm yok) hep sona
-    return natural(String(x), String(y)) * m;
-  });
-}
-// Başlığa ilk tıklama: yazılarda A→Z, süre'de uzundan kısaya. Sonraki tıklama yönü çevirir. # = sıralamayı sıfırla.
-function toggleSort(key) {
-  if (key === 'none') S.sort = null;
-  else if (!S.sort || S.sort.key !== key) S.sort = { key, dir: key === 'dur' ? 'desc' : 'asc' };
-  else S.sort = { key, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' };
-  const st = $('#main').scrollTop;
-  render(true);
-  $('#main').scrollTop = st;
-}
 function trackTable(list, inPlaylist = false) {
-  list = sortList(list);
+  const c = MusicSort.ctx(), sorts = c && !(c === 'songs' && S.query.trim());   // search results stay in best-match order
+  if (sorts) list = MusicSort.tracks(list, c);
   S._lastList = list;
-  const th = (key, label, cls = '') => { const on = S.sort && S.sort.key === key; return `<th class="sortable ${cls} ${on ? 'sorted' : ''}" data-sort="${key}">${label}${on ? `<span class="arr">${S.sort.dir === 'asc' ? '▲' : '▼'}</span>` : ''}</th>`; };
-  return `<table class="tracks"><thead><tr><th class="n sortable" data-sort="none" title="Original order">#</th><th class="cv"></th>${th('title', 'Title')}${th('artist', 'Artist')}${th('album', 'Album')}<th class="fv"></th>${th('dur', 'Time', 'dur')}<th class="more"></th></tr></thead><tbody>
+  const cur = sorts ? MusicSort.get(c) : null;
+  const th = (key, label, cls = '') => { const on = cur && cur.key === key; return `<th class="${sorts ? 'sortable' : ''} ${cls} ${on ? 'sorted' : ''}" ${sorts ? `data-sort="${key}"` : ''}>${label}${on ? `<span class="arr">${cur.dir === 'asc' ? '▲' : '▼'}</span>` : ''}</th>`; };
+  return `<table class="tracks"><thead><tr><th class="n ${sorts ? 'sortable' : ''}" ${sorts ? 'data-sort="none" title="Default order"' : ''}>#</th><th class="cv"></th>${th('title', 'Title')}${th('artist', 'Artist')}${th('album', 'Album')}<th class="fv"></th>${th('dur', 'Time', 'dur')}<th class="more"></th></tr></thead><tbody>
     ${list.map((t, i) => `<tr class="row" data-track="${i}" data-path="${esc(t.path)}">
       <td class="n">${i + 1}</td><td class="cv"><div class="c">${art(t)}</div></td>
       <td class="t">${esc(t.title || t.name)}</td><td class="muted">${esc(t.artist || 'Unknown Artist')}</td><td class="muted">${esc(t.album || '—')}</td><td class="fv">${favBtn(t.path)}</td>
@@ -1554,7 +1535,7 @@ function openItem(cat, p) {
 function bindMain() {
   const root = document;
   $$('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go, HOME_TAB[b.dataset.go]));
-  $$('th[data-sort]').forEach(h => h.onclick = () => toggleSort(h.dataset.sort));
+  $$('th[data-sort]').forEach(h => h.onclick = () => MusicSort.header(h.dataset.sort));
   $$('[data-art-menu]').forEach(b => b.onclick = (e) => { e.stopPropagation(); mergeArtistModal(b.dataset.artMenu); });
   $$('[data-unmerge]').forEach(b => b.onclick = (e) => { e.stopPropagation(); unmergeArtist(b.dataset.unmerge); });
   bindTabButtons();

@@ -263,3 +263,13 @@
 .mdg-badges i.good { background: #22c58b1f; color: #22c58b; }
 .mdg-badges i.bad { background: #e5484d1c; color: #f0767a; }
 @media (max-width: 640px) { .mdg-row { grid-template-columns: 48px 1fr; } .mdg-row .dg-tog { grid-column: 1 / -1; } }
+
+/* Music: sort order picker */
+.btn-row { flex-wrap: wrap; }
+.sort-btn { gap: 8px; white-space: nowrap; }
+.sort-btn .sort-dir { font-style: normal; color: var(--muted); font-size: 12px; }
+.sort-menu { min-width: 210px; }
+.sort-menu button.on { color: var(--music, #ff5b37); font-weight: 600; }
+.sort-menu button.on svg { color: var(--music, #ff5b37); }
+.sort-menu .sp { display: inline-block; width: 16px; height: 16px; flex: none; }
+.page-head .btn-row { justify-content: flex-end; }
