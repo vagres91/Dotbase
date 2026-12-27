@@ -350,6 +350,7 @@ pub fn run() {
             appstore::store_tv_remove,
             appstore::store_tv_launch,
             appstore::store_test_log,
+            appstore::store_qr,
             pdev::pdev_pick,
             pdev::pdev_read,
             pdev::pdev_save,

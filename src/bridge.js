@@ -165,6 +165,7 @@
       tvRemove: (id, tizenId) => invoke('store_tv_remove', { id, tizenId }),
       tvLaunch: (tizenId) => invoke('store_tv_launch', { tizenId }),
       testLog: (line) => invoke('store_test_log', { line }),
+      qr: (text) => invoke('store_qr', { text }),
       onProgress: (cb) => on('store-progress', cb)
     },
     // DotBase Pdev: only files the user picks can be read; LibreOffice converts Office ↔ PDF.

@@ -1152,7 +1152,11 @@ pub fn store_launch(pkg: String, cmd: Vec<String>) -> Res<()> {
 pub async fn store_reveal(app: AppHandle, path: String) -> Res<()> {
     blocking(move || {
         let st = app.state::<AppStore>();
-        let file = st.checked_download(&path, "deb").or_else(|_| st.checked_download(&path, "exe")).or_else(|_| st.checked_download(&path, "wgt"))?;
+        let file = st
+            .checked_download(&path, "deb")
+            .or_else(|_| st.checked_download(&path, "exe"))
+            .or_else(|_| st.checked_download(&path, "wgt"))
+            .or_else(|_| st.checked_download(&path, "apk"))?;
         crate::system::reveal(&file)
     })
     .await
@@ -1267,6 +1271,15 @@ pub fn store_test_log(line: String) -> Res<()> {
     let Some(file) = std::env::var_os("DOTBASE_STORE_TEST_LOG") else { return Ok(()) };
     let mut f = fs::OpenOptions::new().create(true).append(true).open(file).map_err(err)?;
     writeln!(f, "{line}").map_err(err)
+}
+
+/// A QR code (SVG) for an Android app's download link, so the phone can scan it.
+#[tauri::command]
+pub fn store_qr(text: String) -> Res<String> {
+    if !text.starts_with("https://") || text.len() > 1000 {
+        return Err("Not a download link".into());
+    }
+    Ok(crate::lan::qr_svg(&text))
 }
 
 pub fn test_spec() -> Option<String> {

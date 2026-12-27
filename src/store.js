@@ -3,7 +3,7 @@
 // GitHub Release of each app's repo. Adding an app = adding it to apps.json, nothing here changes.
 const StoreView = (() => {
   const T = {
-    reg: null, rel: {}, deb: {}, exe: {}, setup: {}, tvRec: {}, tvLive: null, settings: null,
+    reg: null, rel: {}, deb: {}, exe: {}, setup: {}, tvRec: {}, tvLive: null, settings: null, qr: {},
     loaded: false, loading: null, error: '',
     busy: {}, prog: {}, err: {}, files: {},
     detail: null, lastTab: null, tvMsg: '', tvOk: null,
@@ -16,6 +16,7 @@ const StoreView = (() => {
     linux: { label: 'Computer', sub: 'Linux · .deb', icon: 'monitor' },
     windows: { label: 'Computer', sub: 'Windows · .exe', icon: 'monitor' },
     tv: { label: 'Samsung TV', sub: 'Tizen · .wgt', icon: 'tv' },
+    android: { label: 'Android phone', sub: 'Android · .apk', icon: 'phone' },
   };
   const REASON = {
     none: 'No release yet.',
@@ -160,7 +161,14 @@ const StoreView = (() => {
     delete T.err[key];
     let ok = true;
     try {
-      if (what === 'install' || what === 'update' || what === 'download' || what === 'reinstall') {
+      if (what === 'phone' || (p.type === 'apk' && what !== 'download')) {
+        // An APK goes on the phone, not on this computer: show a QR code of the file's link.
+        if (!i.asset) throw new Error('No released file for this platform.');
+        const url = i.asset.download || (i.rel && i.rel.url) || '';
+        if (!url) throw new Error('This release has no download link.');
+        T.qr[key] = { url, svg: SA().qr ? await SA().qr(url) : '' };
+        if (T.detail !== app.id) { T.detail = app.id; const m = document.getElementById('main'); if (m) m.scrollTop = 0; }
+      } else if (what === 'install' || what === 'update' || what === 'download' || what === 'reinstall') {
         if (!i.asset) throw new Error('No released file for this platform.');
         if (what !== 'download' && foreign(p)) throw new Error(`This file is for ${p.key === 'linux' ? 'Linux' : 'Windows'}, so it can't be installed on this computer. Use Download only.`);
         T.busy[key] = 'Downloading…'; T.prog[key] = { phase: 'download', done: 0, total: i.asset.size || 0 }; rerender();
@@ -265,6 +273,7 @@ const StoreView = (() => {
     if (T.busy[key]) return progressBar(key);
     const multi = x.ps.filter((y) => !y.i.soon).length > 1;
     const attrs = `data-id="${esc(app.id)}" data-pk="${esc(live.p.key)}"`;
+    if (live.p.type === 'apk') return `<button class="st-btn primary" data-sa="phone" ${attrs}>${ic('phone')}Get on phone</button>`;
     if (live.i.update) return `<button class="st-btn primary" data-sa="update" ${attrs}>${ic('refresh')}Update</button>`;
     if (live.i.installed) return `<button class="st-btn" data-sa="open" ${attrs}>${ic('external')}Open</button>`;
     return `<button class="st-btn primary" data-sa="install" ${attrs}>${ic('download')}${multi ? 'Install (' + esc(PLAT[live.p.key] ? PLAT[live.p.key].label : live.p.key) + ')' : 'Install'}</button>`;
@@ -301,7 +310,7 @@ const StoreView = (() => {
     const title = tab === 'installed' ? 'Installed' : tab === 'updates' ? 'Updates' : tab.startsWith('c:') ? (cats().find((c) => 'c:' + c.id === tab) || { name: tab.slice(2) }).name
       : tab.startsWith('p:') ? (PLAT[tab.slice(2)] || { label: tab.slice(2) }).label : 'All apps';
     const hero = tab === 'all' && !C.query ? `<div class="st-hero">
-        <div class="st-hero-txt"><div class="eyebrow">DotBase Store</div><h1>Apps for your computer and your TV</h1>
+        <div class="st-hero-txt"><div class="eyebrow">DotBase Store</div><h1>Apps for your computer, your TV and your phone</h1>
         <p>Install, update, remove. Files come straight from GitHub Releases.</p></div>
         <div class="st-stats"><div><b>${all.length}</b><span>apps</span></div><div><b>${ready}</b><span>ready</span></div><div><b>${inst}</b><span>installed</span></div><div class="${ups ? 'hot' : ''}"><b>${ups}</b><span>${ups === 1 ? 'update' : 'updates'}</span></div></div>
       </div>` : '';
@@ -320,6 +329,7 @@ const StoreView = (() => {
     if (T.busy[key]) btns = '';
     else if (i.soon) btns = `<span class="st-badge soon">Coming soon</span><span class="st-why">${esc(REASON[i.reason] || REASON.none)}</span>`;
     else if (foreign(p)) btns = btn('download', 'Download only', 'download');
+    else if (p.type === 'apk') btns = btn('phone', T.qr[key] ? 'Show the code again' : 'Get on phone', 'phone', 'primary') + btn('download', 'Download only', 'download');
     else if (i.installed) {
       btns = (i.update ? btn('update', 'Update', 'refresh', 'primary') : '') + btn('open', p.type === 'wgt' ? 'Open on TV' : 'Open', 'external', i.update ? '' : 'primary') +
         (i.update ? '' : btn('reinstall', 'Reinstall', 'download')) + btn('remove', 'Remove', 'trash', 'danger');
@@ -328,11 +338,13 @@ const StoreView = (() => {
     const sh = p.type === 'deb' || p.type === 'setup' ? sharers(app, p) : [];
     return `<div class="st-plat">
       <div class="st-plat-h"><span class="st-plat-ic">${ic(P.icon)}</span><div><b>${esc(P.label)}</b><span>${esc(p.type === 'setup' ? 'Windows · setup' : P.sub)}</span></div>
-        <div class="st-kv"><div><span>Latest</span><b>${esc(i.latest || '—')}</b></div><div><span>${p.type === 'wgt' ? 'On the TV' : 'Installed'}</span><b>${esc(i.installed ? (i.installed === '?' ? 'yes' : i.installed) : '—')}</b></div></div></div>
+        <div class="st-kv"><div><span>Latest</span><b>${esc(i.latest || '—')}</b></div>${p.type === 'apk' ? '' : `<div><span>${p.type === 'wgt' ? 'On the TV' : 'Installed'}</span><b>${esc(i.installed ? (i.installed === '?' ? 'yes' : i.installed) : '—')}</b></div>`}</div></div>
       <div class="st-file">${ic('file')}<span>${i.asset ? `${esc(i.asset.name)} · ${fmtMB(i.asset.size || 0)}` : esc(p.asset_pattern || '')}</span><span class="st-repo">${esc(p.repo || '')}</span></div>
       ${progressBar(key)}
       <div class="st-btns">${btns}</div>
       ${sh.length ? `<div class="st-note">${ic('layers')}<span>Part of the ${esc(p.package || p.program)} package, together with ${esc(sh.map((a) => a.name).join(', '))}.</span></div>` : ''}
+      ${p.type === 'apk' && T.qr[key] ? `<div class="st-phone">${T.qr[key].svg ? `<div class="st-qr">${T.qr[key].svg}</div>` : ''}<div class="st-note">${ic('phone')}<span>Scan this with the phone's camera to download ${esc(app.name)} ${esc(i.latest || '')}, then open the file to install it. Android may ask you to allow installs from the browser once. After that the app updates itself from GitHub.<br><span class="st-url">${esc(T.qr[key].url)}</span></span></div></div>` : ''}
+      ${p.type === 'apk' && !T.qr[key] && !i.soon ? `<div class="st-note">${ic('phone')}<span>This app is for an Android phone. "Get on phone" shows a code to scan with the phone.</span></div>` : ''}
       ${p.type === 'wgt' ? `<div class="st-note">${ic('tv')}<span>${T.settings && T.settings.tvIp ? `TV: ${esc(T.settings.tvIp)}${T.settings.tvName ? ' · ' + esc(T.settings.tvName) : ''}` : 'No TV address yet.'} <a data-sv="goto-settings">TV settings</a> · <a data-sv="tv-scan">Check the TV</a></span></div>` : ''}
       ${foreign(p) && !i.soon ? `<div class="st-note">${ic('monitor')}<span>This file is for ${p.key === 'linux' ? 'Linux' : 'Windows'}. There is no ${myOS() === 'windows' ? 'Windows' : 'Linux'} version of ${esc(app.name)} in the Store yet.</span></div>` : ''}
       ${T.err[key] ? `<pre class="st-err">${esc(T.err[key])}</pre>` : ''}
@@ -441,7 +453,7 @@ const StoreView = (() => {
   // ---------- sidebar / home ----------
   function tabs() {
     return [['all', 'All', 'bag'], ...cats().map((c) => ['c:' + c.id, c.name, c.icon || 'layers']),
-      ['p:linux', 'Computer', 'monitor'], ['p:tv', 'TV', 'tv'],
+      ['p:linux', 'Computer', 'monitor'], ['p:tv', 'TV', 'tv'], ...(apps().some((a) => plats(a).some((p) => p.key === 'android')) ? [['p:android', 'Phone', 'phone']] : []),
       ['installed', 'Installed', 'check'], ['updates', 'Updates', 'refresh'], ['settings', 'Settings', 'settings']];
   }
   function counts() {
@@ -450,6 +462,7 @@ const StoreView = (() => {
     for (const c of cats()) o['c:' + c.id] = all.filter((a) => a.category === c.id).length;
     o['p:linux'] = all.filter((a) => plats(a).some(isPC)).length;
     o['p:tv'] = all.filter((a) => plats(a).some((p) => p.key === 'tv')).length;
+    o['p:android'] = all.filter((a) => plats(a).some((p) => p.key === 'android')).length;
     o.installed = all.filter((a) => ainfo(a).installed).length || null;
     o.updates = all.filter((a) => ainfo(a).update).length || null;
     return o;
