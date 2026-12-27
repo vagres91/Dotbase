@@ -41,7 +41,3 @@ npm run build    # build the installers
 - Open a single section as its own app: `dotbase --app music` (music, tv, edu, media, star).
 - The version lives in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
 - The Samsung TV app is in `vagres91/dotbase-tv`.
-
-
-## MP3 İndir Dur web search
-The Music sidebar includes **MP3 İndir Dur**, embedded from `https://www.mp3indirdur.com.tr/`. The site remains responsible for its own search results and download flow. DotBase routes WebView downloads into the selected library root’s `Music` folder. If the site disallows framing, use the Open website link. This integration does not scrape the site's catalogue or bypass its access controls.

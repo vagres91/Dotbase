@@ -15,7 +15,7 @@ const url = (p) => api.fileUrl(p);
 
 // ---------- Kategori tanımları ----------
 const CATS = {
-  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['dupes', 'Duplicates', 'copy'], ['nicotine', 'MP3 İndir Dur', 'download']] },
+  music: { label: 'Music', suffix: 'music', icon: 'music', color: '#ff5b37', tabs: [['home', 'Home', 'home'], ['songs', 'Songs', 'music'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'listMusic'], ['artists', 'Artists', 'user'], ['favorites', 'Favorites', 'starAz'], ['stats', 'Top', 'barChart'], ['dupes', 'Duplicates', 'copy'], ['nicotine', 'Downloads', 'download']] },
   tv: { label: 'TV', suffix: 'TV', icon: 'tv', color: '#8b4af0', tabs: [['home', 'Home', 'home'], ['movies', 'Movies', 'film'], ['series', 'Series', 'layers'], ['shows', 'TV Shows', 'monitor'], ['iptv', 'IPTV', 'antenna']] },
   photos: { label: 'Media', suffix: 'Media', icon: 'photos', color: '#19c0e6', tabs: [['home', 'Home', 'home'], ['all', 'All media', 'layers'], ['videos', 'Videos', 'video'], ['photos', 'Photos', 'photos'], ['places', 'Places', 'map'], ['dupes', 'Duplicates', 'copy']] },
   star: { label: 'Star', suffix: 'star', icon: 'star', color: '#5d67ee', tabs: [['main', 'Home', 'home'], ['sky', 'Sky Info', 'orbit'], ['stars', 'Star Info', 'sparkles'], ['moon', 'Moons Info', 'moon'], ['iss', 'Space Station', 'satellite'], ['others', 'Others', 'telescope']] },
@@ -360,28 +360,12 @@ function renderGlobalSearch() {
         <div><b>${esc(it.title || it.name)}</b><span>${esc(it.artist || it.sub || it.folder || CATS[cat].label)}</span></div></div>`).join('')}</div>`).join('') + more;
 }
 
-// MP3 İndir Dur blocks iframe embedding, so open it in a dedicated native Tauri WebView.
-function renderMp3IndirDur() {
-  return `<div class="page-head"><div><div class="eyebrow">Music · Downloads</div><h1>MP3 İndir Dur</h1><div class="sub">The site blocks embedded frames. Open it in DotBase's built-in browser window; downloads go to DotBase / Music.</div></div><div class="btn-row"><button class="btn primary" type="button" data-mp3-open>${icon('externalLink')}Open in DotBase</button></div></div>
-    <div style="min-height:260px;border:1px solid var(--line);border-radius:16px;display:grid;place-items:center;background:var(--panel);padding:28px;text-align:center">
-      <div><div style="font-size:42px;margin-bottom:12px">♫</div><h2 style="margin:0 0 8px">MP3 İndir Dur</h2><p class="sub">The website will open in a separate DotBase WebView window. Downloaded files are saved to the Music library.</p><button class="btn primary" type="button" data-mp3-open>${icon('externalLink')}Open website</button></div>
-    </div>
-    <p class="sub" style="margin-top:12px">Only download content you are authorized to use.</p>`;
-}
-
-document.addEventListener('click', (event) => {
-  const trigger = event.target.closest('[data-mp3-open]');
-  if (!trigger) return;
-  event.preventDefault();
-  window.__TAURI__?.core?.invoke('open_mp3_indir_dur').catch((error) => console.error('Could not open MP3 İndir Dur:', error));
-});
-
 // ================= MUSIC =================
 function renderMusic() {
   const L = S.lib.music;
   const tab = S.tab.music;
   if (S.detail) return renderMusicDetail();
-  if (tab === 'nicotine' || tab === 'websearch') return renderMp3IndirDur();
+  if (tab === 'nicotine') return NicView.render();
   if (!L.length && S.query.trim()) return `<div class="page-head"><div><h1>Music</h1></div></div>` + NicView.slot(0);
   if (!L.length && tab !== 'playlists') return `<div class="page-head"><div><h1>Music</h1></div></div>` + emptyState('music', 'Your music library is empty', 'Drop .mp3 / .m4a / .flac files into your Music folder — they appear here instantly.');
   if (tab === 'home') return musicHome();

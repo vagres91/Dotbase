@@ -40,37 +40,6 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use util::{err, Res};
 
-
-#[tauri::command]
-fn open_mp3_indir_dur(app: AppHandle) -> Res<()> {
-    if let Some(window) = app.get_webview_window("mp3-indir-dur") {
-        window.set_focus().map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-    let core = app.state::<Core>();
-    let music_dir = core.store.root()?.join("Music");
-    std::fs::create_dir_all(&music_dir).map_err(|e| e.to_string())?;
-    let url = "https://www.mp3indirdur.pro/".parse().map_err(|e: url::ParseError| e.to_string())?;
-    tauri::WebviewWindowBuilder::new(
-        &app,
-        "mp3-indir-dur",
-        tauri::WebviewUrl::External(url),
-    )
-    .title("MP3 İndir Dur · DotBase")
-    .inner_size(1120.0, 820.0)
-    .on_download(move |_webview, event| {
-        if let tauri::webview::DownloadEvent::Requested { destination, .. } = event {
-            let name = destination.file_name().map(|n| n.to_os_string())
-                .unwrap_or_else(|| "download".into());
-            *destination = music_dir.join(name);
-        }
-        true
-    })
-    .build()
-    .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 pub struct Core {
     pub store: store::Store,
     pub tags: library::TagCache,
@@ -217,24 +186,7 @@ pub fn run() {
             let core = build_core(app.handle())?;
             let title = window_title(core.mode);
             let suffix = if core.mode == "all" { String::new() } else { format!(".{}", core.mode) };
-            // The embedded MP3 site downloads through the native WebView download event.
-            // Keep those files in the same Music directory DotBase scans as its library.
-            let music_dir = core.store.root().map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?.join("Music");
-            std::fs::create_dir_all(&music_dir)?;
             app.manage(core);
-            if let Some(config) = app.config().app.windows.first().cloned() {
-                let target_dir = music_dir.clone();
-                tauri::webview::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                    .on_download(move |_webview, event| {
-                        if let tauri::webview::DownloadEvent::Requested { destination, .. } = event {
-                            let name = destination.file_name().map(|n| n.to_os_string())
-                                .unwrap_or_else(|| "download".into());
-                            *destination = target_dir.join(name);
-                        }
-                        true
-                    })
-                    .build()?;
-            }
             app.manage(voice::Mic::default());
             app.manage(lan::Lan::default());
             app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
@@ -281,7 +233,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            open_mp3_indir_dur,
             commands::media_info,
             commands::app_info,
             commands::create_shortcuts,
