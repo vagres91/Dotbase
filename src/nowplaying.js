@@ -83,7 +83,7 @@ function npCommand(k) {
 function miniState() {
   const t = P.queue[P.idx], a = audio();
   if (!t) return { empty: true };
-  return { title: t.title || t.name, artist: t.artist || '', cover: t.cover ? coverSrc(t.cover) : '', playing: !a.paused,
+  return { title: t.title || t.name, artist: t.artist || '', cover: t.cover ? coverSrc(t.cover) : GenCover.url(t), playing: !a.paused,
     position: a.currentTime || 0, duration: a.duration || t.duration || 0, fav: isFav(t.path), shuffle: P.shuffle, color: (palCache.get(t.path) || [])[0] || '' };
 }
 function miniPush() { if (NP.miniOpen && api.emit) api.emit('mini-state', miniState()).catch(() => { }); }

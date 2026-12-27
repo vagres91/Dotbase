@@ -312,9 +312,8 @@ function coverSrc(c) {
 }
 function art(item, size = 'md') {
   if (item && item.cover) return `<img src="${coverSrc(item.cover)}" alt="" loading="lazy" decoding="async">`;
-  const h = hash((item && (item.album || item.artist || item.name)) || 'x');
-  const c1 = `hsl(${h % 360} 65% 45%)`, c2 = `hsl(${(h * 7) % 360} 70% 22%)`;
-  return `<div class="fallback-art" style="background:linear-gradient(135deg,${c1},${c2})">${icon('music')}</div>`;
+  // No cover: a random cover of shapes in its own colour mix (gencover.js), the same one every time for that song.
+  return `<img class="gen-art" src="${GenCover.url(item)}" alt="" decoding="async">`;
 }
 
 function emptyState(cat, title, hint) {
@@ -909,7 +908,7 @@ async function paletteFor(t) {
   const key = t.path;
   if (palCache.has(key)) return palCache.get(key);
   let cols = t.cover ? await extractPalette(coverSrc(t.cover)) : null;
-  if (!cols) { const h = hash(t.album || t.artist || t.name) % 360; cols = [hslCss(h, .65, .45), hslCss(h + 40, .7, .4), hslCss(h - 40, .6, .35), hslCss(h + 180, .5, .3)]; }
+  if (!cols) cols = GenCover.colors(t);
   palCache.set(key, cols);
   return cols;
 }
