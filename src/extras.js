@@ -186,6 +186,7 @@ function statsAdd(p, plays, secs) {
   const e = statsEntry(p), k = ymKey(), m = e.m[k] || (e.m[k] = [0, 0]);
   e.n += plays; e.s += secs; m[0] += plays; m[1] += secs;
   if (plays) e.l = Date.now();                            // son dinlenme (akıllı listeler için)
+  statsChanged();
   if (!ST.timer) ST.timer = setTimeout(statsFlush, 8000);
 }
 function statsFlush() {
@@ -204,20 +205,10 @@ function statsTick(a) {
   ST.sec += d; statsAdd(ST.path, 0, d);
   if (!ST.counted && ST.sec >= Math.min(30, (a.duration || 60) * 0.5)) { ST.counted = true; statsAdd(ST.path, 1, 0); }
 }
-function statsTop(period) {          // 'month' | 'last' | 'all'
-  const now = new Date(), cur = ymKey(now), prev = ymKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  const tracks = [], artists = new Map(); let plays = 0, secs = 0;
-  for (const [p, e] of Object.entries(S.settings.playStats || {})) {
-    const t = findTrack(p); if (!t) continue;
-    let n, s;
-    if (period === 'all') { n = e.n; s = e.s; } else { const m = e.m[period === 'month' ? cur : prev]; if (!m) continue; n = m[0]; s = m[1]; }
-    if (!n && !s) continue;
-    tracks.push({ t, n, s }); plays += n; secs += s;
-    const an = t.artist || 'Unknown Artist', a = artists.get(an) || { name: an, n: 0, s: 0, t };
-    a.n += n; a.s += s; if (!a.t.cover && t.cover) a.t = t; artists.set(an, a);
-  }
-  tracks.sort((x, y) => y.n - x.n || y.s - x.s);
-  return { tracks, artists: [...artists.values()].sort((x, y) => y.n - x.n || y.s - x.s), plays, secs };
+function statsTop(period) {          // 'month' | 'last' | 'all' — every device together (recap.js)
+  const now = new Date(), per = period === 'all' ? 'all' : period === 'last' ? ymKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)) : ymKey(now);
+  const r = recapSum(per);
+  return { tracks: r.songs, artists: r.artists, plays: r.plays, secs: r.secs };
 }
 const fmtMins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const monthName = () => new Date().toLocaleString('en', { month: 'long' });
@@ -254,24 +245,7 @@ function musicFavorites() {
   if (!list.length) return hero + emptyState('music', 'No favorites yet', 'Tap the star next to a song to keep it here.');
   return hero + trackTable(list);
 }
-function musicStats() {
-  const period = S.statsPeriod || 'month';
-  const d = statsTop(period);
-  const label = { month: monthName(), last: 'last month', all: 'all time' }[period];
-  const seg = `<div class="seg">${[['month', 'This month'], ['last', 'Last month'], ['all', 'All time']].map(([k, l]) => `<button data-stat-period="${k}" class="${period === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  const head = `<div class="page-head"><div><div class="eyebrow">Library</div><h1>Top</h1><div class="sub">What you played most · ${label}</div></div>${seg}</div>`;
-  if (!d.tracks.length) return head + emptyState('music', 'Nothing here yet', 'Play some music — songs count after about 30 seconds of listening.');
-  S._lastList = d.tracks.slice(0, 25).map(x => x.t);
-  const a = d.artists[0];
-  const tiles = `<div class="stat-tiles"><div><span>Listening time</span><b>${fmtMins(d.secs)}</b></div><div><span>Plays</span><b>${d.plays}</b></div><div><span>Different songs</span><b>${d.tracks.length}</b></div><div><span>Top artist</span><b>${esc(a.name)}</b></div></div>`;
-  const spot = `<div class="spot"><div><div class="eyebrow">${period === 'all' ? 'All time' : 'Your ' + label}</div><h3>You listened to <b>${esc(a.name)}</b> the most</h3><p>${a.n} plays · ${fmtMins(a.s)} · top song “${esc(d.tracks[0].t.title || d.tracks[0].t.name)}”</p></div></div>`;
-  const rows = d.tracks.slice(0, 25).map((x, i) => `<tr class="row" data-track="${i}" data-path="${esc(x.t.path)}">
-      <td class="n">${i + 1}</td><td class="cv"><div class="c">${art(x.t)}</div></td>
-      <td class="t">${esc(x.t.title || x.t.name)}</td><td class="muted">${esc(x.t.artist || 'Unknown Artist')}</td>
-      <td class="fv">${favBtn(x.t.path)}</td><td class="dur plays">${x.n} ${x.n === 1 ? 'play' : 'plays'}</td><td class="more"><button data-menu="${i}">${icon('more')}</button></td></tr>`).join('');
-  const artists = d.artists.slice(0, 8).map(x => `<div class="card round" data-detail="artist" data-key="${esc(x.name)}"><div class="art">${art(x.t)}</div><h4>${esc(x.name)}</h4><p>${x.n} plays</p></div>`).join('');
-  return head + tiles + spot + `<div class="section-title">Top songs</div><table class="tracks"><thead><tr><th class="n">#</th><th class="cv"></th><th>Title</th><th>Artist</th><th class="fv"></th><th class="dur">Plays</th><th class="more"></th></tr></thead><tbody>${rows}</tbody></table><div class="section-title" style="margin-top:28px">Top artists</div><div class="cards">${artists}</div>`;
-}
+// musicStats (the Top page) lives in recap.js.
 
 // ---------- Ekolayzır (Web Audio) ----------
 // Grafik yalnızca ekolayzır açıldığında kurulur; kapalıyken ses eskisi gibi doğrudan <audio>'dan çıkar.

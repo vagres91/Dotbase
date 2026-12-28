@@ -107,6 +107,8 @@ async function init() {
     if (!d) return;
     if (Array.isArray(d.favorites)) S.settings.favorites = d.favorites;
     if (d.playStats) Object.assign(S.settings.playStats || (S.settings.playStats = {}), d.playStats);
+    if (d.remoteStats) S.settings.remoteStats = d.remoteStats;   // a phone traded play counts
+    if (d.playStats || d.remoteStats) statsChanged();
     if (d.flash) S.settings.flash = d.flash;
     if (d.flashNewSeen) S.settings.flashNewSeen = d.flashNewSeen;
     if (S.view === 'music' && !S.detail) { const st = $('#main').scrollTop; render(); $('#main').scrollTop = st; }
@@ -1901,7 +1903,7 @@ function musicHome() {
   const tcard = (t) => `<div class="card" data-open="music" data-path="${esc(t.path)}"><div class="art">${art(t)}<div class="play-fab">${icon('play')}</div></div><h4>${esc(t.title || t.name)}</h4><p>${esc(t.artist || 'Unknown Artist')}</p></div>`;
   const topAlbums = [...albums].filter(([n]) => n !== 'Unknown Album').sort((a, b) => b[1].length - a[1].length).slice(0, 8);
   const topArtists = [...artists].filter(([n]) => n !== 'Unknown Artist').sort((a, b) => b[1].length - a[1].length).slice(0, 8);
-  return head(`${L.length} songs · ${albums.size} albums · ${artists.size} artists`) + MusicDupes.banner() +
+  return head(`${L.length} songs · ${albums.size} albums · ${artists.size} artists`) + recapBanner() + MusicDupes.banner() +
     (played.length ? `<div class="section-title">Jump back in</div><div class="cards">${played.slice(0, 6).map(tcard).join('')}</div>` : '') +
     musicHomeExtras() + smartRowHTML(false) +
     `<div class="section-title">Recently added<small>${Math.min(12, L.length)} of ${L.length}</small></div><div class="cards">${L.slice(0, 12).map(tcard).join('')}</div>` +

@@ -41,7 +41,7 @@ const MusicSort = (() => {
     $('#main').scrollTop = st;
   }
 
-  const plays = (p) => ((S.settings.playStats || {})[p] || {}).n || 0;
+  const plays = (p) => (playStatsAll()[p] || {}).n || 0;   // every device together (recap.js)
   const cmpText = (x, y) => (!x || !y) ? (!x && !y ? 0 : !x ? 1 : -1) : natural(String(x), String(y));   // empty values always last
 
   function tracks(list, c = ctx()) {

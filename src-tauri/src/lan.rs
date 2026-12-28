@@ -446,6 +446,52 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// A play-count entry from a phone, trimmed to the shape the computer keeps:
+/// { n: plays, s: seconds, l: last play (ms), m: { "YYYY-MM": [plays, seconds] } }.
+fn clean_stat(e: &Value) -> Value {
+    let n = e["n"].as_f64().unwrap_or(0.0).clamp(0.0, 1e7).round() as u64;
+    let s = e["s"].as_f64().unwrap_or(0.0).clamp(0.0, 1e10).round() as u64;
+    let mut m = serde_json::Map::new();
+    if let Some(mm) = e["m"].as_object() {
+        for (k, v) in mm {
+            let ok = k.len() == 7 && k.bytes().enumerate().all(|(i, b)| if i == 4 { b == b'-' } else { b.is_ascii_digit() });
+            if !ok { continue; }
+            let a = v[0].as_f64().unwrap_or(0.0).clamp(0.0, 1e7).round() as u64;
+            let b = v[1].as_f64().unwrap_or(0.0).clamp(0.0, 1e10).round() as u64;
+            m.insert(k.clone(), json!([a, b]));
+        }
+    }
+    let mut out = json!({ "n": n, "s": s, "m": m });
+    if let Some(l) = e["l"].as_f64() {
+        out["l"] = json!(l.round() as u64);
+    }
+    out
+}
+
+/// Adds one play-count entry into another (same shape as clean_stat).
+fn add_stat(into: &mut Value, e: &Value) {
+    let n = into["n"].as_f64().unwrap_or(0.0) + e["n"].as_f64().unwrap_or(0.0);
+    let s = into["s"].as_f64().unwrap_or(0.0) + e["s"].as_f64().unwrap_or(0.0);
+    into["n"] = json!(n.round() as u64);
+    into["s"] = json!(s.round() as u64);
+    if let Some(l) = e["l"].as_f64() {
+        if l > into["l"].as_f64().unwrap_or(0.0) {
+            into["l"] = json!(l.round() as u64);
+        }
+    }
+    if !into["m"].is_object() {
+        into["m"] = json!({});
+    }
+    if let Some(mm) = e["m"].as_object() {
+        for (k, v) in mm {
+            let cur = &mut into["m"][k.as_str()];
+            let a = cur[0].as_f64().unwrap_or(0.0) + v[0].as_f64().unwrap_or(0.0);
+            let b = cur[1].as_f64().unwrap_or(0.0) + v[1].as_f64().unwrap_or(0.0);
+            *cur = json!([a.round() as u64, b.round() as u64]);
+        }
+    }
+}
+
 fn id_of(path: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(path.as_bytes())
 }
@@ -503,7 +549,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
     let account_only = matches!(
         path.as_str(),
         "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/tv/cmd" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
-            | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
+            | "/api/stats" | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
     ) || path.starts_with("/l/");
     if account_only {
         let current = shared.app.state::<Core>().store.account().map(|a| a.1).unwrap_or_default();
@@ -715,6 +761,51 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
                 }
                 Err(_) => server::simple(&mut out, "500 Internal Server Error"),
             }
+        }
+        // DB Music on a phone: trades play counts with the computer. The phone sends only what it
+        // counted itself; the computer keeps that as the phone's copy (replaced every time, never
+        // added up twice) and answers with everything else it knows: its own counts (with its TVs)
+        // and other phones' copies. Both sides then show the two added together.
+        ("POST", "/api/stats") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let device: String = body["device"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
+            if device.is_empty() {
+                return send(&mut out, "400 Bad Request", "application/json", b"{\"error\":\"device\"}", "");
+            }
+            let core = shared.app.state::<Core>();
+            let mut theirs = serde_json::Map::new();
+            if let Some(m) = body["stats"].as_object() {
+                for (id, e) in m {
+                    let Some(file) = path_of(id).filter(|p| server::allowed(p, &core.roots)) else { continue };
+                    theirs.insert(file.to_string_lossy().to_string(), clean_stat(e));
+                }
+            }
+            let name: String = body["name"].as_str().unwrap_or("Phone").chars().take(60).collect();
+            let saved = core.store.update(|v| {
+                v["settings"]["remoteStats"][device.as_str()] = json!({ "name": name, "at": now_ms(), "stats": Value::Object(theirs) });
+                (v["settings"]["playStats"].clone(), v["settings"]["remoteStats"].clone())
+            });
+            let Ok((own, remote)) = saved else { return server::simple(&mut out, "500 Internal Server Error") };
+            let _ = shared.app.emit("remote-settings", json!({ "remoteStats": remote }));
+            // Everything except this phone's own copy, by song id.
+            let mut all: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
+            let mut add = |path: &str, e: &Value| {
+                let cur = all.entry(path.to_string()).or_insert_with(|| json!({ "n": 0, "s": 0, "m": {} }));
+                add_stat(cur, e);
+            };
+            if let Some(m) = own.as_object() {
+                for (p, e) in m { add(p, e); }
+            }
+            if let Some(devs) = remote.as_object() {
+                for (dev, d) in devs {
+                    if dev == &device { continue; }
+                    if let Some(m) = d["stats"].as_object() {
+                        for (p, e) in m { add(p, e); }
+                    }
+                }
+            }
+            let out_stats: serde_json::Map<String, Value> = all.into_iter().map(|(p, e)| (id_of(&p), e)).collect();
+            send_json(&mut out, &json!({ "ok": true, "stats": out_stats }))
         }
         // DotBase TV: where a video was left, so TV and computer resume from the same place.
         ("POST", "/api/progress") => {

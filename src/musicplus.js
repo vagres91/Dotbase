@@ -11,7 +11,7 @@ const SMART = {
 };
 function seeded(seed) { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function smartTracks(key) {
-  const L = S.lib.music, ps = S.settings.playStats || {};
+  const L = S.lib.music, ps = playStatsAll();   // computer, TVs and phones together
   const st = (t) => ps[t.path] || { n: 0, s: 0, m: {} };
   const month = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
   const monthAgo = Date.now() - 30 * 864e5;
