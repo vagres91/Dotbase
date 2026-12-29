@@ -18,7 +18,6 @@ mod osmenu;
 mod pc;
 mod pdev;
 mod profile;
-mod reminders;
 mod server;
 mod store;
 mod system;
@@ -289,14 +288,12 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             osmenu::os_menu,
             commands::media_import,
-            reminders::reminders_call,
             pc::pc_status,
             pc::pc_connect,
             pc::pc_disconnect,
             pc::pc_library,
             pc::pc_iptv_import,
             pc::pc_download,
-            pc::pc_reminders,
             pc::pc_sync_profile,
             link::link_library,
             link::link_save,

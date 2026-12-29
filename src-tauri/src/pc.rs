@@ -495,22 +495,6 @@ fn get_bytes(link: &Link, path: &str) -> Res<Vec<u8>> {
     Ok(buf)
 }
 
-/// DB Reminders on the phone: the call goes to the reminders app through the computer.
-#[tauri::command]
-pub async fn pc_reminders(method: String, path: String, body: Option<Value>) -> Res<Value> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let link = reach().map_err(|_| "Sign in to your computer first (the computer button at the top).".to_string())?;
-        let v = post_json(&link, "/api/rem", &json!({ "method": method, "path": path, "body": body }))?;
-        if v["ok"] == true {
-            Ok(v["data"].clone())
-        } else {
-            Err(v["error"].as_str().unwrap_or("The computer could not reach the reminders app").to_string())
-        }
-    })
-    .await
-    .map_err(err)?
-}
-
 fn sync_youtube(app: &AppHandle, link: &Link) -> Res<Value> {
     let core = app.state::<Core>();
     let st = core.store.public_state()?;

@@ -140,31 +140,6 @@
     confirm: async () => true,
     createShortcuts: async () => '~/.local/share/applications',
     saveSettings: async (s) => Object.assign(settings, s), chooseRoot: async () => null,
-    // DB Reminders: a small fake of the .NET reminders app.
-    reminders: (() => {
-      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const iso = (d) => d.toISOString().slice(0, 10);
-      let next = 4, done = new Set();
-      const all = [
-        { id: 1, title: 'Khan Academy: Algebra 1', subject: 'Math', note: null, repeat: 'Weekly', day: days[new Date().getDay()], date: null, time: '19:00:00', minutes: 45 },
-        { id: 2, title: 'Kanji + vocab (Anki)', subject: 'Japanese', note: null, repeat: 'Daily', day: null, date: null, time: '18:45:00', minutes: 10 },
-        { id: 3, title: 'Check the CİMER answer from MSB', subject: 'MEXT', note: null, repeat: 'None', day: null, date: '2027-01-19', time: '10:00:00', minutes: 10 }
-      ];
-      const on = (r, d) => r.repeat === 'Daily' || (r.repeat === 'Weekly' && r.day === days[d.getDay()]) || r.date === iso(d);
-      const day = (d) => all.filter((r) => on(r, d)).sort((a, b) => a.time.localeCompare(b.time)).map((r) => ({ id: r.id, date: iso(d), time: r.time, title: r.title, subject: r.subject, minutes: r.minutes, note: r.note, done: done.has(r.id + '@' + iso(d)) }));
-      return async (method, path, body) => {
-        const [route, q] = path.split('?');
-        if (method === 'GET' && route === '/api/today') return day(new Date());
-        if (method === 'GET' && route === '/api/week') { const t = new Date(), m = new Date(t); m.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return Array.from({ length: 7 }, (_, i) => { const d = new Date(m); d.setDate(m.getDate() + i); return day(d); }).flat(); }
-        if (method === 'GET' && route === '/api/reminders') return all;
-        if (method === 'POST' && route === '/api/reminders') { const r = { id: next++, ...body }; all.push(r); return r; }
-        let m = /^\/api\/reminders\/(\d+)\/done$/.exec(route);
-        if (method === 'POST' && m) { done.add(m[1] + '@' + (q ? q.slice(5) : iso(new Date()))); return { ok: true }; }
-        m = /^\/api\/reminders\/(\d+)$/.exec(route);
-        if (method === 'DELETE' && m) { const i = all.findIndex((r) => r.id === +m[1]); if (i >= 0) all.splice(i, 1); return { ok: true }; }
-        throw new Error('That isn\'t a reminders call.');
-      };
-    })(),
     openFolder: async () => {}, showInFolder: async () => {}, openExternal: async () => {},
     setProgress: async () => {}, addRecent: async () => {}, savePlaylists: async (p) => p, saveYT: async (l) => l,
     thumbGet: async () => null, thumbSave: async () => null,

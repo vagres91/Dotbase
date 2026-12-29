@@ -551,7 +551,7 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
     let account_only = matches!(
         path.as_str(),
         "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/tv/cmd" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
-            | "/api/stats" | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine" | "/api/rem"
+            | "/api/stats" | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
     ) || path.starts_with("/l/") || path.starts_with("/api/profile/");
     if account_only {
         let current = shared.app.state::<Core>().store.account().map(|a| a.1).unwrap_or_default();
@@ -931,16 +931,6 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
                 return server::simple(&mut out, "403 Forbidden");
             }
             server::serve_file(&mut out, &file, req.range.as_deref(), req.method == "HEAD")
-        }
-        // DB Reminders on the iPhone: one call to the reminders app on this computer.
-        ("POST", "/api/rem") => {
-            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
-            let (method, rpath) = (body["method"].as_str().unwrap_or("GET").to_string(), body["path"].as_str().unwrap_or("").to_string());
-            let inner = Some(body["body"].clone()).filter(|b| !b.is_null());
-            match crate::reminders::call(&shared.app, &method, &rpath, inner) {
-                Ok(v) => send_json(&mut out, &json!({ "ok": true, "data": v })),
-                Err(e) => send_json(&mut out, &json!({ "ok": false, "error": e })),
-            }
         }
         // ---- Profile sync (profile.rs): the phone signed in to this profile runs it. ----
         ("POST", "/api/profile/yt") => {
