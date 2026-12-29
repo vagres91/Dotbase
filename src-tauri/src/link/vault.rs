@@ -58,7 +58,7 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(b)
 }
 
-fn seal(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, String> {
+pub(super) fn seal(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, String> {
     let nonce = random::<24>()?;
     let ct = XChaCha20Poly1305::new(key.into())
         .encrypt(XNonce::from_slice(&nonce), plain)
@@ -66,7 +66,7 @@ fn seal(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, String> {
     Ok([nonce.as_slice(), &ct].concat())
 }
 
-fn open(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn open(key: &[u8; 32], sealed: &[u8]) -> Option<Vec<u8>> {
     if sealed.len() < 24 {
         return None;
     }
@@ -195,6 +195,9 @@ pub async fn link_vault_unlock(state: State<'_, LinkState>, password: String) ->
         }
         Err(_) => vec![],
     };
+    // Profile sync may have removed a page's file (deleted on the other device): forget it.
+    let mut pages = pages;
+    pages.retain(|p| state.locked_file(&p.id).is_file());
     *state.vault.lock().unwrap() = Some(Unlocked { key, pages: pages.clone() });
     Ok(pages)
 }
@@ -239,7 +242,10 @@ pub fn link_vault_move_in(state: State<LinkState>, id: String) -> Result<Page, S
     state.write_secret_page(v, &id, &html)?;
     let mut page = lib.pages.remove(idx);
     page.category = Some(SECRET.into());
+    page.changed_at = super::now();
     v.pages.insert(0, page.clone());
+    super::sync::note_removed(&mut lib, &id, false);
+    super::sync::forget_removed(&mut lib, &id, true);
     state.persist_vault(v)?;
     state.persist(&lib)?;
     shred(&plain_path);
@@ -258,11 +264,267 @@ pub fn link_vault_move_out(state: State<LinkState>, id: String) -> Result<Page, 
     fs::write(state.page_file(&id), &html).map_err(|e| e.to_string())?;
     let mut page = v.pages.remove(idx);
     page.category = None;
+    page.changed_at = super::now() + 1; // a moment after the removal note made this second
     lib.pages.insert(0, page.clone());
+    super::sync::note_removed(&mut lib, &id, true);
+    super::sync::forget_removed(&mut lib, &id, false);
     state.persist(&lib)?;
     state.persist_vault(v)?;
     let _ = fs::remove_file(state.locked_file(&id));
     Ok(page)
+}
+
+/* ---------- Profile sync of Secret ----------
+ * Secret travels exactly as it is on disk: the key file (wrapped with the password), the
+ * encrypted list and the encrypted pages. Nothing in it can be read without the password, so
+ * the computer and the phone signed in to the same profile simply share the same Secret. When
+ * both sides added pages, the side that is unlocked merges the two lists (it has the key). */
+
+/// How the phone's Secret ended up after a sync.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct VaultOut {
+    /// "none" (no Secret anywhere), "same", "copied", "merged", "waiting" (locked here with
+    /// pages the computer lacks: merged at the next sync after unlocking), "backup" (another
+    /// password: the phone's old Secret was kept in a backup folder), "sent" (the computer had
+    /// no Secret: the phone's was sent there).
+    pub status: &'static str,
+    #[serde(skip)]
+    pub push_header: Option<String>,
+    #[serde(skip)]
+    pub push_idx: Option<Vec<u8>>,
+    #[serde(skip)]
+    pub push_locks: Vec<String>,
+}
+
+fn same_header(a: &str, b: &str) -> bool {
+    match (serde_json::from_str::<serde_json::Value>(a), serde_json::from_str::<serde_json::Value>(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a.trim() == b.trim(),
+    }
+}
+
+fn write_atomic(path: &std::path::Path, data: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("sync-tmp");
+    fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+impl LinkState {
+    /// The ids of the encrypted pages on disk.
+    pub fn lock_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = fs::read_dir(self.pages_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str()?.strip_suffix(".lock").map(str::to_string))
+            .filter(|id| super::valid_id(id))
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    pub fn lock_bytes(&self, id: &str) -> Option<Vec<u8>> {
+        if !super::valid_id(id) {
+            return None;
+        }
+        fs::read(self.locked_file(id)).ok()
+    }
+
+    /// Secret as it is on disk (all encrypted), for the other device.
+    pub fn vault_export(&self) -> serde_json::Value {
+        let header = fs::read_to_string(self.header_path()).ok();
+        let idx = fs::read(self.dir.join("vault.idx")).map(|b| B64.encode(b)).unwrap_or_default();
+        serde_json::json!({ "header": header, "idx": idx, "ids": self.lock_ids() })
+    }
+
+    fn adopt(&self, header: &str, idx: &[u8], ids: &[String], fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<(), String> {
+        for id in ids {
+            if !self.locked_file(id).is_file() {
+                let data = fetch(id)?;
+                write_atomic(&self.locked_file(id), &data)?;
+            }
+        }
+        *self.vault.lock().unwrap() = None; // unlock again with the profile's Secret password
+        if !idx.is_empty() {
+            write_atomic(&self.dir.join("vault.idx"), idx)?;
+        }
+        write_atomic(&self.header_path(), header.as_bytes())?;
+        for id in self.lock_ids() {
+            if !ids.contains(&id) {
+                let _ = fs::remove_file(self.locked_file(&id));
+            }
+        }
+        Ok(())
+    }
+
+    fn backup_vault(&self) -> Result<(), String> {
+        let dir = self.dir.join(format!("vault-backup-{}", super::now()));
+        fs::create_dir_all(dir.join("pages")).map_err(|e| e.to_string())?;
+        for f in ["vault.json", "vault.idx"] {
+            let _ = fs::copy(self.dir.join(f), dir.join(f));
+        }
+        for id in self.lock_ids() {
+            fs::copy(self.locked_file(&id), dir.join("pages").join(format!("{id}.lock"))).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// The phone: brings its Secret in step with the computer's (`remote` = `vault_export()`
+    /// there). Returns what to send back.
+    pub fn vault_take(&self, remote: &serde_json::Value, fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<VaultOut, String> {
+        let out = |status| VaultOut { status, push_header: None, push_idx: None, push_locks: vec![] };
+        let removed = self.secret_removed();
+        let local_header = fs::read_to_string(self.header_path()).ok();
+        let local_ids = self.lock_ids();
+        let Some(r_header) = remote["header"].as_str().filter(|h| !h.trim().is_empty()) else {
+            // The computer has no Secret yet: give it this phone's.
+            return Ok(match local_header {
+                Some(h) => VaultOut {
+                    status: "sent",
+                    push_header: Some(h),
+                    push_idx: fs::read(self.dir.join("vault.idx")).ok(),
+                    push_locks: local_ids,
+                },
+                None => out("none"),
+            });
+        };
+        let r_idx = B64.decode(remote["idx"].as_str().unwrap_or("")).map_err(|e| e.to_string())?;
+        let r_ids: Vec<String> = remote["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .filter(|id| super::valid_id(id) && super::sync::removed_at(&removed, id, true).is_none())
+            .collect();
+        let extra: Vec<String> = local_ids
+            .iter()
+            .filter(|id| !r_ids.contains(id) && super::sync::removed_at(&removed, id, true).is_none())
+            .cloned()
+            .collect();
+
+        let Some(local_header) = local_header else {
+            self.adopt(r_header, &r_idx, &r_ids, fetch)?;
+            return Ok(out("copied"));
+        };
+        if !same_header(&local_header, r_header) {
+            if extra.is_empty() {
+                self.adopt(r_header, &r_idx, &r_ids, fetch)?;
+                return Ok(out("copied"));
+            }
+            self.backup_vault()?;
+            self.adopt(r_header, &r_idx, &r_ids, fetch)?;
+            return Ok(out("backup"));
+        }
+
+        // Same Secret. Unlocked here: merge the two lists with the key.
+        let mut guard = self.vault.lock().unwrap();
+        if let Some(v) = guard.as_mut() {
+            let theirs: Vec<Page> = if r_idx.is_empty() {
+                vec![]
+            } else {
+                let plain = open(&v.key, &r_idx).ok_or("The computer's Secret list could not be read")?;
+                serde_json::from_slice(&plain).map_err(|e| e.to_string())?
+            };
+            let before: Vec<String> = v.pages.iter().map(|p| p.id.clone()).collect();
+            for p in theirs {
+                if super::sync::removed_at(&removed, &p.id, true).is_some() || !r_ids.contains(&p.id) {
+                    continue;
+                }
+                match v.pages.iter_mut().find(|x| x.id == p.id) {
+                    Some(mine) => {
+                        if p.changed_at > mine.changed_at {
+                            *mine = p;
+                        }
+                    }
+                    None => v.pages.push(p),
+                }
+            }
+            v.pages.retain(|p| super::sync::removed_at(&removed, &p.id, true).is_none());
+            v.pages.sort_by(|a, b| b.saved_at.cmp(&a.saved_at));
+            for p in &v.pages {
+                if !self.locked_file(&p.id).is_file() && r_ids.contains(&p.id) {
+                    let data = fetch(&p.id)?;
+                    write_atomic(&self.locked_file(&p.id), &data)?;
+                }
+            }
+            v.pages.retain(|p| self.locked_file(&p.id).is_file());
+            self.persist_vault(v)?;
+            let ids: Vec<String> = v.pages.iter().map(|p| p.id.clone()).collect();
+            let changed = ids != before || !r_ids.iter().all(|id| ids.contains(id)) || ids.iter().any(|id| !r_ids.contains(id));
+            return Ok(VaultOut {
+                status: if changed { "merged" } else { "same" },
+                push_header: None,
+                push_idx: Some(fs::read(self.dir.join("vault.idx")).map_err(|e| e.to_string())?),
+                push_locks: ids.into_iter().filter(|id| !r_ids.contains(id)).collect(),
+            });
+        }
+        drop(guard);
+        // Locked here and nothing new here: take the computer's Secret as it is.
+        if extra.is_empty() {
+            let changed = r_ids != local_ids || fs::read(self.dir.join("vault.idx")).ok().as_deref() != Some(&r_idx[..]);
+            self.adopt(r_header, &r_idx, &r_ids, fetch)?;
+            return Ok(out(if changed { "copied" } else { "same" }));
+        }
+        // Locked, with pages the computer lacks: copy what's missing both ways now, merge the
+        // lists after the next unlock.
+        for id in &r_ids {
+            if !self.locked_file(id).is_file() {
+                let data = fetch(id)?;
+                write_atomic(&self.locked_file(id), &data)?;
+            }
+        }
+        Ok(VaultOut { status: "waiting", push_header: None, push_idx: None, push_locks: extra })
+    }
+
+    /// The computer: the phone sent its Secret list (merged) or, when the computer had none,
+    /// its whole Secret.
+    pub fn vault_receive(&self, header: Option<&str>, idx: Option<&[u8]>) -> Result<(), String> {
+        let local = fs::read_to_string(self.header_path()).ok();
+        match (local.as_deref(), header) {
+            (None, Some(h)) => {
+                if let Some(i) = idx {
+                    write_atomic(&self.dir.join("vault.idx"), i)?;
+                }
+                return write_atomic(&self.header_path(), h.as_bytes());
+            }
+            (None, None) => return Err("There is no Secret on the computer yet".into()),
+            (Some(l), Some(h)) if !same_header(l, h) => return Err("Secret uses another password on the computer".into()),
+            _ => {}
+        }
+        let Some(idx) = idx else { return Ok(()) };
+        let removed = self.secret_removed();
+        let mut guard = self.vault.lock().unwrap();
+        match guard.as_mut() {
+            // Unlocked here: merge, so a page saved here a moment ago isn't lost.
+            Some(v) => {
+                let plain = open(&v.key, idx).ok_or("The phone's Secret list could not be read")?;
+                let theirs: Vec<Page> = serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
+                for p in theirs {
+                    match v.pages.iter_mut().find(|x| x.id == p.id) {
+                        Some(mine) => {
+                            if p.changed_at > mine.changed_at {
+                                *mine = p;
+                            }
+                        }
+                        None => v.pages.push(p),
+                    }
+                }
+                v.pages.retain(|p| super::sync::removed_at(&removed, &p.id, true).is_none() && self.locked_file(&p.id).is_file());
+                v.pages.sort_by(|a, b| b.saved_at.cmp(&a.saved_at));
+                self.persist_vault(v)
+            }
+            None => write_atomic(&self.dir.join("vault.idx"), idx),
+        }
+    }
+
+    /// The computer: one encrypted page from the phone.
+    pub fn vault_receive_lock(&self, id: &str, data: &[u8]) -> Result<(), String> {
+        if !super::valid_id(id) || data.len() < 24 {
+            return Err("Invalid page".into());
+        }
+        fs::create_dir_all(self.pages_dir()).map_err(|e| e.to_string())?;
+        write_atomic(&self.locked_file(id), data)
+    }
 }
 
 #[cfg(test)]
@@ -289,4 +551,57 @@ mod tests {
         assert_eq!(unwrap_key(&dir, "yanlis").unwrap_err(), "Wrong password");
         fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn secret_travels_encrypted_and_merges() {
+        let base = std::env::temp_dir().join(format!("dotlink-vsync-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let pc = LinkState::new(base.join("pc"));
+        let phone = LinkState::new(base.join("phone"));
+        // Secret on the computer, one page
+        let dek = [9u8; 32];
+        write_header(&pc, &wrap_header("gizli123", &dek).unwrap()).unwrap();
+        let mut p = super::super::sync::tests_page("cc3");
+        p.category = Some(SECRET.into());
+        let v = Unlocked { key: dek, pages: vec![p] };
+        pc.write_secret_page(&v, "cc3", b"<p>secret</p>").unwrap();
+        pc.persist_vault(&v).unwrap();
+        // the phone has none: it copies it, still encrypted
+        let fetch = |id: &str| pc.lock_bytes(id).ok_or_else(|| "missing".to_string());
+        let out = phone.vault_take(&pc.vault_export(), &fetch).unwrap();
+        assert_eq!(out.status, "copied");
+        assert_eq!(phone.lock_ids(), vec!["cc3".to_string()]);
+        assert_eq!(unwrap_key(&base.join("phone"), "gizli123").unwrap(), dek);
+        // unlocked on the phone, a page added there goes to the computer
+        *phone.vault.lock().unwrap() = Some(Unlocked { key: dek, pages: vec![] });
+        {
+            let mut g = phone.vault.lock().unwrap();
+            let v = g.as_mut().unwrap();
+            let mut q = super::super::sync::tests_page("dd4");
+            q.category = Some(SECRET.into());
+            phone.write_secret_page(v, "dd4", b"<p>phone secret</p>").unwrap();
+            v.pages.push(q);
+        }
+        let out = phone.vault_take(&pc.vault_export(), &fetch).unwrap();
+        assert_eq!(out.status, "merged");
+        assert_eq!(out.push_locks, vec!["dd4".to_string()]);
+        for id in &out.push_locks {
+            pc.vault_receive_lock(id, &phone.lock_bytes(id).unwrap()).unwrap();
+        }
+        pc.vault_receive(None, out.push_idx.as_deref()).unwrap();
+        let ids: Vec<String> = {
+            let plain = open(&dek, &fs::read(base.join("pc").join("vault.idx")).unwrap()).unwrap();
+            serde_json::from_slice::<Vec<Page>>(&plain).unwrap().into_iter().map(|p| p.id).collect()
+        };
+        assert!(ids.contains(&"cc3".to_string()) && ids.contains(&"dd4".to_string()));
+        // another password on the phone with its own pages: kept in a backup, then copied
+        let other = LinkState::new(base.join("other"));
+        write_header(&other, &wrap_header("baska12", &[1u8; 32]).unwrap()).unwrap();
+        let w = Unlocked { key: [1u8; 32], pages: vec![] };
+        other.write_secret_page(&w, "ee5", b"x").unwrap();
+        let out = other.vault_take(&pc.vault_export(), &fetch).unwrap();
+        assert_eq!(out.status, "backup");
+        assert!(fs::read_dir(base.join("other")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("vault-backup-")));
+        fs::remove_dir_all(base).unwrap();
+    }
+
 }

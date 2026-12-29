@@ -22,12 +22,13 @@ const CATS = {
   edu: { label: 'Edu', suffix: 'EDU', icon: 'edu', color: '#2f93d6', tabs: [] },
   link: { label: 'Link', suffix: 'link', icon: 'link', color: '#5b1fb8', tabs: [] },
   store: { label: 'Store', suffix: 'store', icon: 'bag', color: '#e2449a', tabs: [] },
-  pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] }
+  pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] },
+  reminders: { label: 'Reminders', suffix: 'reminders', icon: 'bell', color: '#f07a7a', tabs: [] }
 };
 // iPhone: the Music tile opens the separate DB Music app (openDbMusic in phone.js).
-const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
+const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'reminders', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
 // Her uygulamanın kendi Home sekmesi (DotBase ana menüsü sadece sol üstteki logodan açılır)
-const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' };
+const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home', reminders: 'today' };
 const COURSE_ICONS = ['calc', 'globe', 'code', 'book', 'lightbulb', 'sparkles'];
 function courseIcon(name, i) { const n = name.toLowerCase(); if (/math|calc|matem/.test(n)) return 'calc'; if (/ielts|toefl|english|ingiliz|lang|dil/.test(n)) return 'globe'; if (/program|code|kod|js|python|web/.test(n)) return 'code'; return COURSE_ICONS[i % COURSE_ICONS.length]; }
 const COURSE_COLORS = ['#2f93d6', '#19c0e6', '#ff5b37', '#8b4af0', '#5d67ee', '#ff8a4c'];
@@ -47,7 +48,7 @@ const S = {
   os: '',
   systemShortcuts: false,
   view: 'home',
-  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' },
+  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home', reminders: 'today' },
   detail: null,            // { kind: 'album'|'artist'|'playlist'|'series', key }
   lib: { music: [], tv: [], photos: [], edu: [] },
   settings: {}, playlists: [], progress: {}, recent: [], yt: [],
@@ -90,6 +91,8 @@ async function init() {
   IptvView.setContext(linkCtx());
   StoreView.setContext(storeCtx());
   PdevView.setContext(storeCtx());
+  RemindersView.setContext(remCtx());
+  RemindersView.load().then(() => { if (S.view === 'home' && !S.query) render(); else if (S.view === 'reminders') renderSidebar(); });
   render();
   if (S.mode === 'all') S.lib = await api.scanAll();
   else if (!['star', 'link', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
@@ -115,6 +118,12 @@ async function init() {
     else renderSidebar();
   });
   // DotBase TV paused a video: resume it from there here too (shows on the next render).
+  // The phone signed in to this profile synced its Edu YouTube lists here.
+  if (api.onEvent) api.onEvent('profile-synced', (d) => {
+    if (!d || !Array.isArray(d.yt)) return;
+    S.yt = d.yt; S.settings.ytGone = d.ytGone || [];
+    if (S.view === 'edu' || S.view === 'home') render(); else renderSidebarIf();
+  });
   if (api.onEvent) api.onEvent('remote-progress', (d) => {
     if (!d || !d.path) return;
     S.progress[d.path] = { t: d.t, d: d.d, at: d.at };
@@ -211,6 +220,7 @@ function render(light) {
     else if (S.view === 'star') { main.innerHTML = '<div id="starRoot"></div>'; StarView.render(S.tab.star, $('#starRoot'), starCtx()); }
     else if (S.view === 'link') { main.innerHTML = '<div id="linkRoot"></div>'; LinkView.render(S.tab.link, $('#linkRoot'), linkCtx()); }
     else if (S.view === 'store') { main.innerHTML = '<div id="storeRoot"></div>'; StoreView.render(S.tab.store, $('#storeRoot'), storeCtx()); }
+    else if (S.view === 'reminders') { main.innerHTML = '<div id="remRoot"></div>'; RemindersView.render(S.tab.reminders, $('#remRoot'), remCtx()); }
     else if (S.view === 'pdev') { main.innerHTML = '<div id="pdevRoot"></div>'; PdevView.render(S.tab.pdev, $('#pdevRoot'), storeCtx('pdev')); }
   }
   main.classList.toggle('tinted', !!main.querySelector('.tint'));
@@ -221,6 +231,7 @@ function render(light) {
   NicView.mount();
   OsMenu.update();
 }
+function renderSidebarIf() { if (S.view !== 'home') renderSidebar(); }
 // Albüm / playlist / sanatçı sayfasının arka plan ışığı: kapak renklerinden (oynatıcıdaki gibi); tema CSS'te uyarlanır.
 function hydrateTint() {
   const el = $('#tint'); if (!el || el.dataset.static) return;
@@ -232,10 +243,12 @@ function hydrateTint() {
 
 function renderLogo() {
   const c = CATS[S.view];
-  $('#logo').innerHTML = `
-    <div class="mark">${c ? icon(c.icon) : '<span class="logo-glyph"></span>'}</div>
-    <div class="word">DOT<b>BASE</b></div>
-    ${c ? `<div class="suffix">${c.suffix}</div>` : ''}`;
+  // Inside an app the word is a small "DB" and the app's name, big: DB Edu, DB Music…
+  $('#logo').innerHTML = c ? `
+    <div class="mark">${icon(c.icon)}</div>
+    <div class="word db"><small>DB</small><span>${esc(c.label)}</span></div>` : `
+    <div class="mark"><span class="logo-glyph"></span></div>
+    <div class="word">DOT<b>BASE</b></div>`;
 }
 
 // Yan menü ve içerikteki sekme düğmeleri. Yan menü tek başına yeniden çizildiğinde de çağrılır.
@@ -257,12 +270,13 @@ function renderSidebar() {
   if (cat === 'link') tabs = LinkView.tabs();
   if (cat === 'store') tabs = StoreView.tabs();
   if (cat === 'pdev') tabs = PdevView.tabs();
+  if (cat === 'reminders') tabs = RemindersView.tabs();
   const counts = sideCounts(cat);
   $('#sidebar').innerHTML = `
     <div class="side-label">${c.label}</div>
     ${tabs.map(([k, l, ic, col]) => `<button class="tab ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
     <div class="side-foot">
-      ${cat === 'link' ? LinkView.sideFoot() : iptvOpen() ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
+      ${cat === 'link' ? LinkView.sideFoot() : iptvOpen() ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat === 'reminders' ? '' : cat !== 'star' ? `
         <div class="live" title="${esc(S.settings.rootPath)}"><span class="dot"></span><span class="path">Live · ${esc(folderName(cat))}</span></div>
         <button class="ghost-btn" data-open-folder="${cat}">${icon('folder')}Open folder</button>` : `
         <div class="live"><span>${icon('pin')}</span><span class="path">${esc(S.settings.city || '')} · ${(+S.settings.lat).toFixed(2)}, ${(+S.settings.lon).toFixed(2)}</span></div>`}
@@ -285,6 +299,7 @@ function sideCounts(cat) {
   if (cat === 'link') return LinkView.counts();
   if (cat === 'store') return StoreView.counts();
   if (cat === 'pdev') return PdevView.counts();
+  if (cat === 'reminders') return RemindersView.counts();
   if (cat === 'edu') { const o = { videos: L.filter(x => x.type === 'video').length, docs: L.filter(x => x.type === 'doc').length, youtube: S.yt.length, flash: flashDue().length || null }; for (const [k, v] of groupBy(L.filter(x => x.sub), x => x.sub)) o['c:' + k] = v.length; return o; }
   return {};
 }
@@ -329,7 +344,7 @@ function renderHome() {
   const counts = {
     music: IOS ? 'Open DB Music' : `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos${IptvView.count() ? ` · ${IptvView.count()} channels` : ''}`, photos: `${S.lib.photos.length} items`,
     edu: `${S.lib.edu.length} lessons${S.yt.length ? ' · ' + S.yt.length + ' lists' : ''}`, star: 'Tonight\'s sky',
-    link: LinkView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount()
+    link: LinkView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount(), reminders: RemindersView.homeCount()
   };
   const h = new Date().getHours();
   const greet = h < 6 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -1367,9 +1382,16 @@ async function ytTool(kind, id) {
   }
   const ask = (m) => api.confirm ? api.confirm(m) : Promise.resolve(window.confirm(m));
   if (kind === 'del' && await ask(`Remove “${it.name}” from DotBase?`)) {
-    S.yt = S.yt.filter(x => x.id !== id); await api.saveYT(S.yt); render();
+    S.yt = S.yt.filter(x => x.id !== id); await api.saveYT(S.yt);
+    // Remembered so profile sync removes it on your other devices too (profile.rs).
+    const gone = (S.settings.ytGone || []).filter(g => g.key !== ytKey(it)).concat({ key: ytKey(it), at: Date.now() }).slice(-500);
+    S.settings = await api.saveSettings({ ytGone: gone });
+    render();
   }
 }
+
+// The same YouTube item on every device: kind, list and video (profile.rs yt_key).
+const ytKey = (it) => `${it.kind || ''}|${it.list || ''}|${it.video || ''}`;
 
 function openYT(id) {
   const it = S.yt.find(x => x.id === id); if (!it) return;
@@ -1449,6 +1471,16 @@ function openDoc(it) {
 // ================= LINK context =================
 function linkCtx() {
   return { api, icon, esc, toast, render: () => render(), get query() { return S.query; } };
+}
+
+// ================= REMINDERS context =================
+function remCtx() {
+  return {
+    api, icon, esc, toast, render: () => render(), ios: !!IOS,
+    get settings() { return S.settings; },
+    saveSettings: async (patch) => { S.settings = await api.saveSettings(patch); },
+    setTab: (t) => { S.tab.reminders = t; render(); }
+  };
 }
 
 // ================= STORE context =================

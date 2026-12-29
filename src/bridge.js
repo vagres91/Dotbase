@@ -40,6 +40,8 @@
     // IPTV streams through the local server (media-player user agent, no CORS limits).
     streamUrl: (u) => `${base()}/tv?u=${encodeURIComponent(u)}`,
     saveSettings: (settings) => invoke('save_settings', { settings }),
+    // DB Reminders: calls to the .NET reminders app on this computer (reminders.rs).
+    reminders: (method, path, body) => invoke('reminders_call', { method, path, body: body ?? null }),
     chooseRoot: () => invoke('choose_root'),
     confirm: (message) => invoke('confirm_dialog', { message }),
     openFolder: (cat) => invoke('open_folder', { cat }),

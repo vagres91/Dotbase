@@ -458,3 +458,162 @@ mod tests {
         assert_eq!(route("http://100.20.1.2:8765"), "wifi");
     }
 }
+
+/* ---------- Same profile, every device (profile.rs) ----------
+ * The phone signed in to the computer's profile shares its Edu YouTube lists, its Link pages
+ * (Secret too, still encrypted: it opens with the Secret password) and its IPTV lists with the
+ * computer, both ways. Films and series are only copied when you say so (phone.js asks). */
+
+fn ureq_err(e: ureq::Error) -> String {
+    match e {
+        ureq::Error::Status(401, _) => "The computer signed this phone out. Connect again.".into(),
+        ureq::Error::Status(404, _) => "Update DotBase on the computer to use this.".into(),
+        ureq::Error::Status(code, _) => format!("The computer answered {code}"),
+        _ => {
+            if let Ok(mut c) = CHECKED.write() {
+                *c = None;
+            }
+            "Cannot reach the computer. Is DotBase open there, with Phone access on?".into()
+        }
+    }
+}
+
+fn post_json(link: &Link, path: &str, body: &Value) -> Res<Value> {
+    let r = agent()
+        .post(&format!("{}{path}", link.base))
+        .set("X-DBS", &link.token)
+        .set("Content-Type", "application/json")
+        .send_string(&body.to_string())
+        .map_err(ureq_err)?;
+    serde_json::from_str(&r.into_string().map_err(err)?).map_err(err)
+}
+
+fn get_bytes(link: &Link, path: &str) -> Res<Vec<u8>> {
+    let r = agent().get(&format!("{}{path}", link.base)).set("X-DBS", &link.token).call().map_err(ureq_err)?;
+    let mut buf = Vec::new();
+    r.into_reader().take(64 * 1024 * 1024).read_to_end(&mut buf).map_err(err)?;
+    Ok(buf)
+}
+
+/// DB Reminders on the phone: the call goes to the reminders app through the computer.
+#[tauri::command]
+pub async fn pc_reminders(method: String, path: String, body: Option<Value>) -> Res<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let link = reach().map_err(|_| "Sign in to your computer first (the computer button at the top).".to_string())?;
+        let v = post_json(&link, "/api/rem", &json!({ "method": method, "path": path, "body": body }))?;
+        if v["ok"] == true {
+            Ok(v["data"].clone())
+        } else {
+            Err(v["error"].as_str().unwrap_or("The computer could not reach the reminders app").to_string())
+        }
+    })
+    .await
+    .map_err(err)?
+}
+
+fn sync_youtube(app: &AppHandle, link: &Link) -> Res<Value> {
+    let core = app.state::<Core>();
+    let st = core.store.public_state()?;
+    let r = post_json(link, "/api/profile/yt", &json!({ "yt": st["yt"], "gone": st["settings"]["ytGone"] }))?;
+    if !r["yt"].is_array() {
+        return Err("The computer sent no YouTube list".into());
+    }
+    core.store.update(|v| {
+        v["yt"] = r["yt"].clone();
+        v["settings"]["ytGone"] = r["gone"].clone();
+    })?;
+    Ok(json!({ "yt": r["yt"], "ytGone": r["gone"] }))
+}
+
+fn sync_link(app: &AppHandle, link: &Link) -> Res<Value> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let ls = app.state::<crate::link::LinkState>();
+    let r = post_json(link, "/api/profile/link", &serde_json::to_value(ls.sync_snapshot()).map_err(err)?)?;
+    if let Some(e) = r["error"].as_str() {
+        return Err(e.to_string());
+    }
+    let theirs: crate::link::sync::Snapshot = serde_json::from_value(r["snapshot"].clone()).map_err(err)?;
+    let plan = ls.sync_merge(&theirs)?;
+    let (mut got, mut sent) = (0, 0);
+    for id in &plan.fetch {
+        let p = get_json(link, &format!("/api/profile/page/{id}"))?;
+        let html = b64.decode(p["html"].as_str().unwrap_or("")).map_err(err)?;
+        if let Ok(page) = serde_json::from_value(p["page"].clone()) {
+            ls.sync_add_page(page, &html)?;
+            got += 1;
+        }
+    }
+    for id in r["want"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if let Some((page, html)) = ls.sync_page(id) {
+            let a = post_json(link, "/api/profile/page", &json!({ "page": page, "html": b64.encode(html) }))?;
+            if a["ok"] == true {
+                sent += 1;
+            }
+        }
+    }
+    // Secret: encrypted files only.
+    let remote = get_json(link, "/api/profile/vault")?;
+    let fetch = |id: &str| get_bytes(link, &format!("/api/profile/lock/{id}"));
+    let v = ls.vault_take(&remote, &fetch)?;
+    for id in &v.push_locks {
+        if let Some(b) = ls.lock_bytes(id) {
+            post_json(link, "/api/profile/lock", &json!({ "id": id, "data": b64.encode(b) }))?;
+        }
+    }
+    if v.push_header.is_some() || v.push_idx.is_some() {
+        let a = post_json(link, "/api/profile/vault", &json!({ "header": v.push_header, "idx": v.push_idx.as_ref().map(|b| b64.encode(b)) }))?;
+        if a["ok"] != true {
+            return Err(a["error"].as_str().unwrap_or("The computer did not take the Secret list").to_string());
+        }
+    }
+    Ok(json!({ "in": got, "out": sent, "secret": v.status }))
+}
+
+fn sync_iptv(app: &AppHandle, link: &Link) -> Res<Value> {
+    let iptv = app.state::<crate::iptv::Iptv>();
+    let r = post_json(link, "/api/profile/iptv", &iptv.sync_info())?;
+    if let Some(e) = r["error"].as_str() {
+        return Err(e.to_string());
+    }
+    let (mut got, mut sent) = (0, 0);
+    for name in iptv.sync_apply(&r["info"])? {
+        let l = post_json(link, "/api/profile/iptv/get", &json!({ "name": name }))?;
+        if iptv.import_named(l["name"].as_str().unwrap_or(&name), l["url"].as_str().unwrap_or(""), l["m3u"].as_str().unwrap_or(""))? {
+            got += 1;
+        }
+    }
+    for name in r["want"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if let Some((n, u, m3u)) = iptv.export_named(name) {
+            let a = post_json(link, "/api/profile/iptv/list", &json!({ "name": n, "url": u, "m3u": m3u }))?;
+            if a["added"] == true {
+                sent += 1;
+            }
+        }
+    }
+    Ok(json!({ "in": got, "out": sent }))
+}
+
+/// One profile sync with the computer. Each part runs on its own, so one failing part (an old
+/// DotBase on the computer, say) doesn't stop the others; its error comes back in `errors`.
+#[tauri::command]
+pub async fn pc_sync_profile(app: AppHandle) -> Res<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let link = reach()?;
+        let mut out = json!({ "errors": {} });
+        for (name, part) in [
+            ("youtube", sync_youtube as fn(&AppHandle, &Link) -> Res<Value>),
+            ("link", sync_link),
+            ("iptv", sync_iptv),
+        ] {
+            match part(&app, &link) {
+                Ok(v) => out[name] = v,
+                Err(e) => out["errors"][name] = json!(e),
+            }
+        }
+        let _ = app.emit("link-changed", ());
+        Ok(out)
+    })
+    .await
+    .map_err(err)?
+}

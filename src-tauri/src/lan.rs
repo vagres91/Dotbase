@@ -350,7 +350,9 @@ fn read_request(stream: &TcpStream) -> io::Result<Request> {
     let path = target.split(['?', '#']).next().unwrap_or("");
     let mut body = Vec::new();
     if !(method == "POST" && path == "/api/upload") {
-        body = vec![0u8; (length as usize).min(256 * 1024)];
+        // Profile sync sends whole saved pages and channel lists; everything else is small.
+        let cap = if path.starts_with("/api/profile/") { 48 * 1024 * 1024 } else { 256 * 1024 };
+        body = vec![0u8; (length as usize).min(cap)];
         reader.read_exact(&mut body)?;
     }
     Ok(Request { method, target, range, cookie, body, length, reader })
@@ -549,8 +551,8 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
     let account_only = matches!(
         path.as_str(),
         "/api/hello" | "/api/sync" | "/api/tv/sync" | "/api/tv/cmd" | "/api/upload" | "/api/play" | "/api/iptv" | "/api/pair/offer" | "/api/fav" | "/api/plays"
-            | "/api/stats" | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine"
-    ) || path.starts_with("/l/");
+            | "/api/stats" | "/api/progress" | "/api/edu/flash" | "/api/link" | "/api/store" | "/api/store/tv" | "/api/nicotine" | "/api/rem"
+    ) || path.starts_with("/l/") || path.starts_with("/api/profile/");
     if account_only {
         let current = shared.app.state::<Core>().store.account().map(|a| a.1).unwrap_or_default();
         if session.is_empty() || current.is_empty() || !same(&session, &current) {
@@ -929,6 +931,118 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
                 return server::simple(&mut out, "403 Forbidden");
             }
             server::serve_file(&mut out, &file, req.range.as_deref(), req.method == "HEAD")
+        }
+        // DB Reminders on the iPhone: one call to the reminders app on this computer.
+        ("POST", "/api/rem") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let (method, rpath) = (body["method"].as_str().unwrap_or("GET").to_string(), body["path"].as_str().unwrap_or("").to_string());
+            let inner = Some(body["body"].clone()).filter(|b| !b.is_null());
+            match crate::reminders::call(&shared.app, &method, &rpath, inner) {
+                Ok(v) => send_json(&mut out, &json!({ "ok": true, "data": v })),
+                Err(e) => send_json(&mut out, &json!({ "ok": false, "error": e })),
+            }
+        }
+        // ---- Profile sync (profile.rs): the phone signed in to this profile runs it. ----
+        ("POST", "/api/profile/yt") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let core = shared.app.state::<Core>();
+            let merged = core.store.update(|v| {
+                let (items, gone) = crate::profile::yt_merge(&v["yt"], &v["settings"]["ytGone"], &body["yt"], &body["gone"]);
+                v["yt"] = items.clone();
+                v["settings"]["ytGone"] = gone.clone();
+                json!({ "yt": items, "gone": gone })
+            });
+            match merged {
+                Ok(m) => {
+                    let _ = shared.app.emit("profile-synced", json!({ "yt": m["yt"], "ytGone": m["gone"] }));
+                    send_json(&mut out, &m)
+                }
+                Err(_) => server::simple(&mut out, "500 Internal Server Error"),
+            }
+        }
+        ("POST", "/api/profile/link") => {
+            let link = shared.app.state::<crate::link::LinkState>();
+            let theirs: crate::link::sync::Snapshot = serde_json::from_slice(&req.body).unwrap_or_default();
+            match link.sync_merge(&theirs) {
+                Ok(plan) => {
+                    let _ = shared.app.emit("link-changed", ());
+                    send_json(&mut out, &json!({ "snapshot": link.sync_snapshot(), "want": plan.fetch }))
+                }
+                Err(e) => send_json(&mut out, &json!({ "error": e })),
+            }
+        }
+        ("GET", p) if p.starts_with("/api/profile/page/") => {
+            let link = shared.app.state::<crate::link::LinkState>();
+            match link.sync_page(&p["/api/profile/page/".len()..]) {
+                Some((page, html)) => send_json(&mut out, &json!({ "page": page, "html": base64::engine::general_purpose::STANDARD.encode(html) })),
+                None => server::simple(&mut out, "404 Not Found"),
+            }
+        }
+        ("POST", "/api/profile/page") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let link = shared.app.state::<crate::link::LinkState>();
+            let html = base64::engine::general_purpose::STANDARD.decode(body["html"].as_str().unwrap_or("")).unwrap_or_default();
+            let res = serde_json::from_value(body["page"].clone()).map_err(|e| e.to_string()).and_then(|page| link.sync_add_page(page, &html));
+            if res.is_ok() {
+                let _ = shared.app.emit("link-changed", ());
+            }
+            send_json(&mut out, &json!({ "ok": res.is_ok(), "error": res.err() }))
+        }
+        ("GET", "/api/profile/vault") => {
+            let link = shared.app.state::<crate::link::LinkState>();
+            send_json(&mut out, &link.vault_export())
+        }
+        ("GET", p) if p.starts_with("/api/profile/lock/") => {
+            let link = shared.app.state::<crate::link::LinkState>();
+            match link.lock_bytes(&p["/api/profile/lock/".len()..]) {
+                Some(b) => send(&mut out, "200 OK", "application/octet-stream", &b, ""),
+                None => server::simple(&mut out, "404 Not Found"),
+            }
+        }
+        ("POST", "/api/profile/vault") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let link = shared.app.state::<crate::link::LinkState>();
+            let idx = body["idx"].as_str().and_then(|i| base64::engine::general_purpose::STANDARD.decode(i).ok());
+            let res = link.vault_receive(body["header"].as_str(), idx.as_deref());
+            if res.is_ok() {
+                let _ = shared.app.emit("link-changed", ());
+            }
+            send_json(&mut out, &json!({ "ok": res.is_ok(), "error": res.err() }))
+        }
+        ("POST", "/api/profile/lock") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let link = shared.app.state::<crate::link::LinkState>();
+            let data = base64::engine::general_purpose::STANDARD.decode(body["data"].as_str().unwrap_or("")).unwrap_or_default();
+            let res = link.vault_receive_lock(body["id"].as_str().unwrap_or(""), &data);
+            send_json(&mut out, &json!({ "ok": res.is_ok(), "error": res.err() }))
+        }
+        ("POST", "/api/profile/iptv") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let iptv = shared.app.state::<crate::iptv::Iptv>();
+            match iptv.sync_apply(&body) {
+                Ok(want) => {
+                    let _ = shared.app.emit("iptv-changed", ());
+                    send_json(&mut out, &json!({ "info": iptv.sync_info(), "want": want }))
+                }
+                Err(e) => send_json(&mut out, &json!({ "error": e })),
+            }
+        }
+        ("POST", "/api/profile/iptv/get") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let iptv = shared.app.state::<crate::iptv::Iptv>();
+            match iptv.export_named(body["name"].as_str().unwrap_or("")) {
+                Some((name, url, m3u)) => send_json(&mut out, &json!({ "name": name, "url": url, "m3u": m3u })),
+                None => server::simple(&mut out, "404 Not Found"),
+            }
+        }
+        ("POST", "/api/profile/iptv/list") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            let iptv = shared.app.state::<crate::iptv::Iptv>();
+            let res = iptv.import_named(body["name"].as_str().unwrap_or(""), body["url"].as_str().unwrap_or(""), body["m3u"].as_str().unwrap_or(""));
+            if matches!(res, Ok(true)) {
+                let _ = shared.app.emit("iptv-changed", ());
+            }
+            send_json(&mut out, &json!({ "ok": res.is_ok(), "added": matches!(res, Ok(true)), "error": res.err() }))
         }
         _ => server::simple(&mut out, "404 Not Found"),
     }

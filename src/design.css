@@ -430,3 +430,14 @@ input[type=range] { background-color: var(--seam-3); }
 }
 /* the moon card stays a night sky in both themes, so its text stays light (as .sky-hero already does) */
 :root[data-theme="light"] .moon-hero { --text: #ecedf2; --ink: #ecedf2; --muted: #9a9fb2; --haze: #9a9fb2; --dim: #6b7086; color: #ecedf2; }
+
+/* ---------- App names and page titles (4.9) ---------- */
+/* Inside an app the logo reads "DB" small and the app's name big: DB Edu, DB Music… */
+.logo .word.db { display: flex; align-items: baseline; gap: 5px; letter-spacing: 0; white-space: nowrap; }
+.logo .word.db small { font-size: 11px; font-weight: 800; letter-spacing: .9px; color: var(--accent); }
+.logo .word.db span { font-size: 21px; font-weight: 800; letter-spacing: -.5px; color: var(--ink, var(--text)); }
+/* Page titles read with a dot in front: .Library over .Albums */
+.page-head .eyebrow { text-transform: none; letter-spacing: .1px; font-size: 13px; font-weight: 700; gap: 0; }
+.page-head .eyebrow::before { content: '.'; width: auto; height: auto; border-radius: 0; background: none; }
+.page-head .eyebrow svg { margin: 0 4px 0 1px; }
+.page-head h1::before { content: '.'; color: var(--accent); }

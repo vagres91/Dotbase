@@ -10,6 +10,7 @@ pub mod browser;
 #[cfg(mobile)]
 #[path = "../mobile/link_browser.rs"]
 pub mod browser;
+pub mod sync;
 pub mod vault;
 
 use std::fs;
@@ -59,12 +60,27 @@ pub struct Page {
     size: u64,
     #[serde(default)]
     favicon: Option<String>,
+    /// When the title, category, favorite or note last changed (profile sync keeps the newest).
+    #[serde(default)]
+    changed_at: u64,
+}
+
+/// A page deleted (or moved in or out of Secret) here, so profile sync deletes it on the
+/// other devices too instead of copying it back. `secret`: it was removed from Secret.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Removed {
+    id: String,
+    at: u64,
+    #[serde(default)]
+    secret: bool,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Library {
     categories: Vec<Category>,
     pages: Vec<Page>,
+    #[serde(default)]
+    removed: Vec<Removed>,
 }
 
 pub struct LinkState {
@@ -86,6 +102,7 @@ impl LinkState {
                     Category { id: "later".into(), name: "Read later".into(), color: "#ff5b37".into() },
                 ],
                 pages: vec![],
+                removed: vec![],
             });
         LinkState { dir, lib: Mutex::new(lib), vault: Mutex::new(None) }
     }
@@ -124,7 +141,7 @@ impl LinkState {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
@@ -233,6 +250,7 @@ pub fn add_page<R: Runtime>(
         opened_at: 0,
         size: html.len() as u64,
         favicon: extract_favicon(&String::from_utf8_lossy(html)),
+        changed_at: 0,
     };
     if secret {
         let mut guard = state.vault.lock().unwrap();
@@ -358,6 +376,9 @@ pub struct PagePatch {
 }
 
 fn apply_patch(page: &mut Page, patch: PagePatch, secret: bool) {
+    if patch.title.is_some() || patch.category.is_some() || patch.favorite.is_some() || patch.note.is_some() {
+        page.changed_at = now();
+    }
     if let Some(t) = patch.title.filter(|t| !t.trim().is_empty()) {
         page.title = t.trim().to_string();
     }
@@ -402,13 +423,16 @@ pub fn link_delete(state: State<LinkState>, id: String) -> Result<(), String> {
     if lib.pages.iter().any(|p| p.id == id) {
         lib.pages.retain(|p| p.id != id);
         let _ = fs::remove_file(state.page_file(&id));
+        sync::note_removed(&mut lib, &id, false);
         return state.persist(&lib);
     }
     let mut vault = state.vault.lock().unwrap();
     let v = vault.as_mut().ok_or("Page not found")?;
     v.pages.retain(|p| p.id != id);
     let _ = fs::remove_file(state.locked_file(&id));
-    state.persist_vault(v)
+    state.persist_vault(v)?;
+    sync::note_removed(&mut lib, &id, true);
+    state.persist(&lib)
 }
 
 #[tauri::command]
