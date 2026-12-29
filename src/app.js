@@ -1664,6 +1664,7 @@ function openSettings() {
     ${IOS ? `<div class="field"><label>DotBase folder</label><div class="inp" id="stRoot">Files › On My iPhone › DotBase</div>
       <div class="hint">Put films in TV (Movies / Series / TV Shows), lessons in Edu, photos and videos in Media. iPhone plays mp4, mov and m4v; mkv and avi need converting first.</div></div>` : `<div class="field"><label>DotBase folder</label><div class="row"><div class="inp" id="stRoot">${esc(s.rootPath)}</div><button class="btn" id="stPick">${icon('folder')}Change</button></div>
       <div class="hint">Music, TV (Movies / Series / TV Shows), Media and Edu are created inside.</div></div>`}
+    <div class="field"><label>Language</label><select class="sel" id="stLang" data-no-i18n>${[['system', 'System / Sistem'], ['en', 'English'], ['tr', 'Türkçe']].map(([k, l]) => `<option value="${k}" ${(typeof I18N !== 'undefined' ? I18N.choice() : 'system') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field"><label>Appearance</label><div class="seg" id="stTheme">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].map(([k, l]) => `<button data-th="${k}" class="${(s.theme || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     ${IOS ? '' : `<div class="field"><label>Voice Manager model</label><select class="sel" id="stVoice">${[['tiny', 'Tiny — fastest (~40 MB), weaker Turkish'], ['base', 'Base — balanced (~80 MB)'], ['small', 'Small — best Turkish (~250 MB), slower']].map(([k, l]) => `<option value="${k}" ${(s.voiceModel || 'base') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="hint">Downloaded once on first use, then works offline. Click the mic in the top bar to dictate (Esc stops). The TR+EN chip switches language.${S.os === 'linux' ? ' On Linux the first use also builds the speech engine (needs git, cmake and g++); the microphone is recorded with parec or arecord.' : ''}</div></div>`}
@@ -1691,6 +1692,9 @@ function openSettings() {
     const rootChanged = root !== s.rootPath;
     S.settings = await api.saveSettings(ns);
     bg.remove();
+    // Language: English or Turkish (i18n.js); a change reloads the window.
+    const lang = ($('#stLang', bg) || {}).value;
+    if (lang && typeof I18N !== 'undefined' && lang !== I18N.choice()) return I18N.set(lang);
     if (rootChanged) S.lib = await api.scanAll();
     if (window.StarView) StarView.invalidate();
     if (tmdbChanged) { TM.failed = false; TM.queue = []; }
