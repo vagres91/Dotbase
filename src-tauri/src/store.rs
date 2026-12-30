@@ -91,6 +91,16 @@ impl Store {
         ))
     }
 
+    /// Name, email and profile picture path, read fresh like `account`, for the phone's
+    /// Profile page (DB Music). Never the password hash.
+    pub fn profile_card(&self) -> Res<(String, String, String)> {
+        let mut data = self.data.lock().map_err(err)?;
+        self.refresh(&mut data);
+        let p = &data["profile"];
+        let s = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
+        Ok((s("name"), s("email"), s("avatar")))
+    }
+
     pub fn root(&self) -> Res<PathBuf> {
         let data = self.data.lock().map_err(err)?;
         Ok(PathBuf::from(data["settings"]["rootPath"].as_str().unwrap_or_default()))

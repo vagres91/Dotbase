@@ -1034,6 +1034,23 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
             }
             send_json(&mut out, &json!({ "ok": res.is_ok(), "added": matches!(res, Ok(true)), "error": res.err() }))
         }
+        // DB Music's Profile page: the phone signed in to this profile shows its name and picture.
+        // `avatar` changes whenever the picture does (save_image makes a new file name each time).
+        ("GET", "/api/profile/me") => {
+            let (name, email, avatar) = shared.app.state::<Core>().store.profile_card().unwrap_or_default();
+            let id = std::path::Path::new(&avatar).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            send_json(&mut out, &json!({ "name": name, "email": email, "avatar": id }))
+        }
+        ("GET", "/api/profile/avatar") => {
+            let core = shared.app.state::<Core>();
+            let (_, _, avatar) = core.store.profile_card().unwrap_or_default();
+            let file = std::path::PathBuf::from(&avatar);
+            // Only the picture DotBase saved itself, from its own images folder.
+            if avatar.is_empty() || !file.starts_with(&core.images) {
+                return server::simple(&mut out, "404 Not Found");
+            }
+            server::serve_file(&mut out, &file, None, false)
+        }
         _ => server::simple(&mut out, "404 Not Found"),
     }
 }
