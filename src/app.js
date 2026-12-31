@@ -239,7 +239,7 @@ function hydrateTint() {
 
 function renderLogo() {
   const c = CATS[S.view];
-  // Inside an app the word is a small "DB" and the app's name, big: DB Edu, DB Music…
+  // Inside an app the word is "DB" and the app's name, the same size: DB Edu, DB Music…
   $('#logo').innerHTML = c ? `
     <div class="mark">${icon(c.icon)}</div>
     <div class="word db"><small>DB</small><span>${esc(c.label)}</span></div>` : `

@@ -434,7 +434,7 @@ input[type=range] { background-color: var(--seam-3); }
 /* ---------- App names and page titles (4.9) ---------- */
 /* Inside an app the logo reads "DB" small and the app's name big: DB Edu, DB Music… */
 .logo .word.db { display: flex; align-items: baseline; gap: 5px; letter-spacing: 0; white-space: nowrap; }
-.logo .word.db small { font-size: 11px; font-weight: 800; letter-spacing: .9px; color: var(--accent); }
+.logo .word.db small { font-size: 21px; font-weight: 800; letter-spacing: -.5px; color: var(--accent); }
 .logo .word.db span { font-size: 21px; font-weight: 800; letter-spacing: -.5px; color: var(--ink, var(--text)); }
 /* Page titles read with a dot in front: .Library over .Albums */
 .page-head .eyebrow { text-transform: none; letter-spacing: .1px; font-size: 13px; font-weight: 700; gap: 0; }
