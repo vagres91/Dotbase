@@ -46,12 +46,24 @@ jobs:
       - run: npm install
       - run: npm run vendor
 
+      # The release page shows RELEASE_NOTES.md (what changed in this version).
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo 'body<<EOF_NOTES'
+            if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md; echo; fi
+            echo 'Linux .deb and Windows setup exe.'
+            echo 'EOF_NOTES'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: 'DotBase v__VERSION__'
-          releaseBody: 'Linux .deb and Windows setup exe.'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           args: --bundles ${{ matrix.bundles }}

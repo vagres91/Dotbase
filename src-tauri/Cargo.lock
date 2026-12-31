@@ -1164,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "dotbase"
-version = "4.9.1"
+version = "4.10.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
