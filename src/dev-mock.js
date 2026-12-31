@@ -139,6 +139,8 @@
     appInfo: async () => { const q = new URLSearchParams(location.search), a = (q.get('app') || '').replace('media', 'photos'); return { os: q.get('os') || 'browser', mode: ['music', 'tv', 'edu', 'photos', 'star', 'link', 'iptv'].includes(a) ? a : 'all', systemShortcuts: false }; },
     confirm: async () => true,
     createShortcuts: async () => '~/.local/share/applications',
+    dotosStatus: async () => ({ on: true, url: 'http://192.168.1.62:8080', running: false, last: { ok: true, at: Date.now(), youtube: { in: 2, out: 1 }, link: { in: 0, out: 3 }, iptv: { in: 1, out: 0 }, errors: {} } }),
+    dotosCheck: async (u) => ({ url: u }), dotosSyncNow: async () => ({ ok: true, at: Date.now(), youtube: { in: 0, out: 0 }, link: { in: 1, out: 0 }, iptv: { in: 0, out: 0 }, errors: {} }),
     saveSettings: async (s) => Object.assign(settings, s), chooseRoot: async () => null,
     openFolder: async () => {}, showInFolder: async () => {}, openExternal: async () => {},
     setProgress: async () => {}, addRecent: async () => {}, savePlaylists: async (p) => p, saveYT: async (l) => l,

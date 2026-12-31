@@ -40,6 +40,10 @@
     // IPTV streams through the local server (media-player user agent, no CORS limits).
     streamUrl: (u) => `${base()}/tv?u=${encodeURIComponent(u)}`,
     saveSettings: (settings) => invoke('save_settings', { settings }),
+    // DotOS Server, the shared library at home (dotos.rs)
+    dotosStatus: () => invoke('dotos_status'),
+    dotosSyncNow: () => invoke('dotos_sync_now'),
+    dotosCheck: (url) => invoke('dotos_check', { url }),
     chooseRoot: () => invoke('choose_root'),
     confirm: (message) => invoke('confirm_dialog', { message }),
     openFolder: (cat) => invoke('open_folder', { cat }),

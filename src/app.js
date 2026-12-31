@@ -1658,12 +1658,14 @@ function openSettings() {
     ${S.os === 'linux' && !S.systemShortcuts && S.mode === 'all' ? `<div class="field"><label>Separate apps</label><div class="row"><button class="btn" id="stShortcuts">${icon('plus')}Add app shortcuts</button></div>
       <div class="hint">Adds DotBase Music, TV, Edu, Media and Star to your app menu. Each one opens only its own part. From a terminal: dotbase --app music</div></div>` : ''}
     ${integrationsHTML()}
+    ${DotOS.html()}
     <div class="st-section">${icon('download')}Data</div>
     ${backupFieldHTML()}
     <div class="actions"><button class="btn" data-c>Cancel</button><button class="btn primary" data-ok>Save</button></div></div>`;
   document.body.appendChild(bg);
   bindBackup(bg);
   const integrations = bindIntegrations(bg);
+  const dotos = DotOS.bind(bg);
   const sc = $('#stShortcuts', bg);
   if (sc) sc.onclick = () => api.createShortcuts().then(p => toast('music', 'Shortcuts added', p), e => toast('music', 'Could not add shortcuts', String(e))); 
   let root = s.rootPath, theme = s.theme || 'dark';
@@ -1671,7 +1673,7 @@ function openSettings() {
   if ($('#stPick', bg)) $('#stPick', bg).onclick = async () => { const p = await api.chooseRoot(); if (p) { root = p; $('#stRoot', bg).textContent = p; } };
   $('[data-c]', bg).onclick = () => { applyTheme(s.theme); bg.remove(); };
   $('[data-ok]', bg).onclick = async () => {
-    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: ($('#stVoice', bg) || {}).value || s.voiceModel || 'base', ...integrations() };
+    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: ($('#stVoice', bg) || {}).value || s.voiceModel || 'base', ...integrations(), ...dotos() };
     const tmdbChanged = ns.tmdbKey !== (s.tmdbKey || '');
     const rootChanged = root !== s.rootPath;
     S.settings = await api.saveSettings(ns);

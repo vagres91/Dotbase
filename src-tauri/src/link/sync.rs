@@ -265,3 +265,15 @@ mod tests {
         fs::remove_dir_all(d2).unwrap();
     }
 }
+
+#[cfg(test)]
+impl LinkState {
+    /// Deletes a page like the Delete button does (for other modules' tests).
+    pub fn delete_for_test(&self, id: &str) {
+        let mut lib = self.lib.lock().unwrap();
+        lib.pages.retain(|p| p.id != id);
+        note_removed(&mut lib, id, false);
+        self.persist(&lib).unwrap();
+        let _ = fs::remove_file(self.page_file(id));
+    }
+}

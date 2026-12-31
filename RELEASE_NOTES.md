@@ -1,3 +1,11 @@
+## DotBase 4.11.0
+
+**DotOS Server**
+- **One shared library at home:** DotBase now syncs with DotOS Server (the phone at home, 192.168.1.62:8080). Edu YouTube lists, Link pages and IPTV lists go to the server and come back to every DotBase, even when the computer and the iPhone are never open at the same time.
+- **On its own:** it syncs a few seconds after start and then every 90 seconds. Deleting something on one device deletes it on the others; adding it again later brings it back.
+- **Settings → DotOS Server:** turn it on or off, change the address (a Tailscale address works too), press Sync now and see what came in and went out.
+- **Secret stays private:** Link's Secret pages never go to the server.
+
 ## DotBase 4.10.0
 
 **Music**
