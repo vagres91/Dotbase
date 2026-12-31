@@ -7,10 +7,67 @@ const SMART = {
   most: { name: 'All-time Top', icon: 'trophy', desc: 'Your most played songs ever', c: ['#8b4af0', '#5d67ee'] },
   recent: { name: 'Recently Added', icon: 'plus', desc: 'New in your library (last 30 days)', c: ['#19c0e6', '#2f93d6'] },
   forgotten: { name: 'Forgotten Favorites', icon: 'starAz', desc: 'Starred songs you haven’t played in a month', c: ['#22c58b', '#19c0e6'] },
-  never: { name: 'Never Played', icon: 'disc', desc: 'Songs waiting for their first listen', c: ['#5d67ee', '#2f93d6'] }
+  never: { name: 'Never Played', icon: 'disc', desc: 'Songs waiting for their first listen', c: ['#5d67ee', '#2f93d6'] },
+  // 4.10: mood lists, new every day (same rules as DB Music 4.3.0 on the phones)
+  chill: { name: 'Chill', icon: 'leaf', desc: 'Slow down · new every day', c: ['#19c0e6', '#2f93d6'], mood: true },
+  energy: { name: 'Energy', icon: 'zap', desc: 'Turn it up · new every day', c: ['#ffb020', '#ff5b37'], mood: true },
+  sad: { name: 'Melancholy', icon: 'cloud', desc: 'For the heavy days · new every day', c: ['#5d67ee', '#1d2140'], mood: true },
+  love: { name: 'Love', icon: 'heart', desc: 'Soft and close · new every day', c: ['#e254a8', '#ff5b37'], mood: true },
+  night: { name: 'Late Night', icon: 'moon', desc: 'After midnight · new every day', c: ['#8b4af0', '#0e1030'], mood: true }
 };
+
+// ---- Mood lists (4.10) ----
+// A song's mood is guessed from what the library knows: its genre tag, words in its name and
+// album (English and Turkish), and its artist (when many of an artist's songs fit a mood, the
+// rest lean that way too). A random nudge seeded by the date changes the picks every day and
+// keeps them all day. At most 3 songs per artist, 25 per list, shown from 8.
+const MOOD_RULES = {
+  chill: { g: ['lo-fi', 'lofi', 'chill', 'ambient', 'jazz', 'soul', 'r&b', 'rnb', 'acoustic', 'folk', 'bossa', 'downtempo', 'neo soul', 'indie', 'dream pop', 'bedroom'],
+    w: ['chill', 'slow', 'calm', 'easy', 'sunday', 'coffee', 'lazy', 'breeze', 'ocean', 'sea', 'summer', 'dream', 'float', 'sakin', 'huzur', 'deniz', 'rüya', 'yavaş'] },
+  energy: { g: ['rock', 'metal', 'punk', 'edm', 'dance', 'house', 'techno', 'trap', 'drill', 'phonk', 'hip hop', 'hip-hop', 'rap', 'electronic', 'drum and bass', 'dnb', 'hardstyle', 'grime'],
+    w: ['fire', 'run', 'power', 'wild', 'money', 'boss', 'fight', 'rage', 'hype', 'loud', 'jump', 'crazy', 'ateş', 'güç', 'koş', 'deli', 'savaş'] },
+  sad: { g: ['sad', 'emo', 'blues', 'slowcore', 'arabesk', 'ballad', 'piano'],
+    w: ['sad', 'cry', 'tears', 'alone', 'lonely', 'rain', 'goodbye', 'hurt', 'broken', 'lost', 'miss', 'sorry', 'pain', 'empty', 'cold', 'hüzün', 'ağla', 'gözyaşı', 'yalnız', 'ayrılık', 'acı', 'veda', 'kırık', 'hasret', 'özledim', 'yağmur', 'keder'] },
+  love: { g: ['romance', 'love', 'r&b', 'rnb', 'soul'],
+    w: ['love', 'heart', 'baby', 'kiss', 'darling', 'honey', 'girl', 'boy', 'forever', 'aşk', 'sevgi', 'kalp', 'sevgilim', 'bebeğim', 'canım', 'gül'] },
+  night: { g: ['synthwave', 'darkwave', 'trip hop', 'trip-hop', 'night', 'phonk', 'city pop', 'vaporwave'],
+    w: ['night', 'midnight', 'moon', 'dark', 'star', 'city', 'neon', 'late', '3am', '2am', 'dusk', 'shadow', 'gece', 'karanlık', 'yıldız', 'şehir', 'gölge'] }
+};
+// 0…1 from a string (FNV-1a over UTF-8), the same number as on the phones.
+function moodRand(s) { let h = 2166136261; for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 16777619) >>> 0; } return h / 4294967295; }
+function moodDay() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+const moodTokens = (s) => (s || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+let _moodCache = { key: '', lists: {} };
+function moodTracks(key) {
+  const L = S.lib.music, day = moodDay(), cacheKey = day + '|' + L.length;
+  if (_moodCache.key !== cacheKey) _moodCache = { key: cacheKey, lists: {} };
+  if (_moodCache.lists[key]) return _moodCache.lists[key];
+  const r = MOOD_RULES[key], artistOf = (t) => (t.artist || '').toLowerCase().trim();
+  const direct = new Map(L.map(t => {
+    let sc = 0; const g = (t.genre || '').toLowerCase();
+    if (g && r.g.some(x => g.includes(x))) sc += 3;
+    const words = new Set(moodTokens((t.title || t.name || '') + ' ' + (t.album || '')));
+    sc += Math.min(r.w.filter(w => words.has(w)).length, 2) * 2;
+    return [t.path, sc];
+  }));
+  const byArtist = new Map();
+  for (const t of L) { const a = artistOf(t), v = byArtist.get(a) || [0, 0]; v[0] += direct.get(t.path) > 0 ? 1 : 0; v[1]++; byArtist.set(a, v); }
+  const lean = (t) => { const v = byArtist.get(artistOf(t)); return v && v[0] >= 2 ? v[0] / v[1] : 0; };
+  const scored = L.map(t => { const d = direct.get(t.path), a = lean(t); return [t, d > 0 || a >= 0.34 ? d + a * 1.5 : 0]; })
+    .filter(x => x[1] > 0).map(([t, s]) => [t, s + moodRand(day + key + t.path) * 1.2]).sort((a, b) => b[1] - a[1]);
+  const count = new Map(), out = [];
+  for (const [t] of scored) {
+    if (out.length >= 25) break;
+    const a = artistOf(t), n = count.get(a) || 0;
+    if (n >= 3) continue;
+    count.set(a, n + 1); out.push(t);
+  }
+  out.sort((a, b) => moodRand(day + key + 'o' + a.path) - moodRand(day + key + 'o' + b.path));
+  return (_moodCache.lists[key] = out.length >= 8 ? out : []);
+}
 function seeded(seed) { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function smartTracks(key) {
+  if (MOOD_RULES[key]) return moodTracks(key);
   const L = S.lib.music, ps = playStatsAll();   // computer, TVs and phones together
   const st = (t) => ps[t.path] || { n: 0, s: 0, m: {} };
   const month = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
