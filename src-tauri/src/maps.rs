@@ -151,7 +151,8 @@ if(o.dark!==false){css+='html,body{background:#101114!important;color:#e6e6ea!im
 st.textContent=css;}apply(get());
 addEventListener('message',function(e){var d=e.data&&e.data.dbwiki;if(!d)return;if(d.cmd==='back')history.back();else if(d.cmd==='forward')history.forward();else{var o=get();for(var k in d)o[k]=d[k];try{localStorage.setItem(K,JSON.stringify(o))}catch(_){}apply(o);}});
 function tell(){try{var p=location.pathname,i=p.indexOf('/wiki/');parent.postMessage({dbwikiPage:{path:(i>=0?p.slice(i+5):p)+location.search,title:document.title}},'*')}catch(e){}}
-addEventListener('load',tell);addEventListener('pageshow',tell);})();
+addEventListener('load',tell);addEventListener('pageshow',tell);
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;try{var u=new URL(a.getAttribute('href'),location.href);if(u.origin!==location.origin||!/\.pdf$/i.test(u.pathname))return;e.preventDefault();e.stopPropagation();var p=u.pathname,i=p.indexOf('/wiki/'),h=a.querySelector('h1,h2,h3,h4,b,strong');parent.postMessage({dbwikiPdf:{path:(i>=0?p.slice(i+5):p),title:((h?h.textContent:a.textContent)||'').trim().slice(0,200)}},'*')}catch(_){}},true);})();
 </script>"#;
 
 /// Root links ("/content/…", "/skin/…") stay inside the proxy; the reader's head goes in.
@@ -350,7 +351,7 @@ pub async fn wiki_get(app: AppHandle, path: String) -> Res<String> {
     }
     tauri::async_runtime::spawn_blocking(move || {
         let base = dotos::reachable(&app, WIKI_PORT, "/").map_err(|_| "unreachable".to_string())?;
-        let r = agent(Duration::from_secs(30)).get(&format!("{base}{path}")).call().map_err(|e| match e {
+        let r = agent(Duration::from_secs(90)).get(&format!("{base}{path}")).call().map_err(|e| match e {
             ureq::Error::Status(code, _) => format!("The library answered {code}"),
             _ => "unreachable".into(),
         })?;

@@ -115,53 +115,80 @@ const WikiView = (() => {
   }
   async function runSearch(q) {
     if (W.results.has(q)) return;
-    const res = { groups: [], done: false }; W.results.set(q, res);
+    const res = { groups: [], done: false, checked: 0, errors: [] }; W.results.set(q, res);
     if (W.results.size > 30) W.results.delete(W.results.keys().next().value);
     const queue = W.books.slice();
+    const enc = encodeURIComponent;
+    // Full text first with today's parameter, then the older kiwix-serve one.
+    const fullText = async (b) => {
+      let last;
+      for (const url of [`/search?books.name=${enc(b.name)}&pattern=${enc(q)}&pageLength=6`, `/search?content=${enc(b.name)}&pattern=${enc(q)}&pageLength=6`]) {
+        try { return parseResults(await A().wikiGet(url)); } catch (e) { last = e; if (!/40\d/.test(String(e))) break; }
+      }
+      throw last;
+    };
+    // Title matches: fast, and they also work in books without a full-text index.
+    const titles = async (b) => {
+      const txt = await A().wikiGet(`/suggest?content=${enc(b.name)}&term=${enc(q)}&count=5`);
+      const list = JSON.parse(txt);
+      return (Array.isArray(list) ? list : []).filter((x) => x && x.path && x.kind !== 'pattern')
+        .map((x) => ({ path: `content/${enc(b.name)}/${String(x.path).replace(/^\//, '')}`, title: String(x.label || x.value || x.path).replace(/<[^>]*>/g, ''), snippet: '' }));
+    };
     const worker = async () => {
       while (queue.length) {
         const b = queue.shift();
-        try {
-          const html = await A().wikiGet(`/search?books.name=${encodeURIComponent(b.name)}&pattern=${encodeURIComponent(q)}&pageLength=5`);
-          const hits = parseResults(html);
-          if (hits.length) { res.groups.push({ book: b, hits }); res.groups.sort((x, y) => W.books.indexOf(x.book) - W.books.indexOf(y.book)); }
-        } catch { }
+        const [t, f] = await Promise.allSettled([titles(b), fullText(b)]);
+        const hits = [];
+        for (const h of [...(t.status === 'fulfilled' ? t.value : []), ...(f.status === 'fulfilled' ? f.value : [])]) {
+          if (!hits.some((x) => x.path === h.path || x.title === h.title)) hits.push(h);
+        }
+        if (t.status === 'rejected' && f.status === 'rejected') res.errors.push(String(f.reason || t.reason));
+        res.checked++;
+        if (hits.length) { res.groups.push({ book: b, hits: hits.slice(0, 6) }); res.groups.sort((x, y) => W.books.indexOf(x.book) - W.books.indexOf(y.book)); }
         if ((S.query || '').trim() === q) paintResults(q);
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    // The phone is small: three books at a time.
+    await Promise.all([worker(), worker(), worker()]);
     res.done = true;
     if ((S.query || '').trim() === q) paintResults(q);
   }
   function parseResults(html) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out = [];
-    for (const a of doc.querySelectorAll('a[href*="/content/"]')) {
-      const href = (a.getAttribute('href') || '').replace(/^\//, '');
-      if (!href.startsWith('content/') || out.some((h) => h.path === href)) continue;
+    for (const a of doc.querySelectorAll('.results a[href], a[href*="/content/"]')) {
+      const raw = a.getAttribute('href') || '', i = raw.indexOf('content/');
+      if (i < 0) continue;
+      const href = raw.slice(i);
+      if (out.some((h) => h.path === href)) continue;
       const li = a.closest('li') || a.parentElement;
       const cite = li && li.querySelector('cite');
-      out.push({ path: href, title: a.textContent.trim() || href, snippet: cite ? cite.textContent.trim() : '' });
-      if (out.length >= 5) break;
+      out.push({ path: href, title: a.textContent.trim() || href, snippet: cite ? cite.textContent.trim().replace(/\.\.\.$/, '…') : '' });
+      if (out.length >= 6) break;
     }
     return out;
   }
   function paintResults(q) {
     const box = root && $('#dbwRes', root); if (!box) return;
     const res = W.results.get(q) || { groups: [], done: false };
-    const st = $('#dbwSt', root); if (st) st.textContent = res.done ? (res.groups.length ? '' : T('Nothing found', 'Hiçbir şey bulunamadı')) : T('Searching every book…', 'Bütün kitaplarda aranıyor…');
-    box.innerHTML = res.groups.map((g) => `<section class="dbw-group"><h4>${esc(g.book.title)}</h4>${g.hits.map((h) => `<button class="dbw-hit" data-path="${esc(h.path)}" data-title="${esc(h.title)}"><b>${esc(h.title)}</b>${h.snippet ? `<span>${esc(h.snippet)}</span>` : ''}</button>`).join('')}</section>`).join('');
+    const st = $('#dbwSt', root);
+    if (st) st.textContent = !res.done ? `${T('Searching every book…', 'Bütün kitaplarda aranıyor…')} ${res.checked || 0}/${W.books.length}`
+      : res.groups.length ? '' : res.errors.length >= W.books.length ? `${T('The library did not answer the search', 'Kitaplık aramaya cevap vermedi')}: ${res.errors[0]}`
+      : T('Nothing found', 'Hiçbir şey bulunamadı');
+    box.innerHTML = res.groups.map((g) => `<section class="dbw-group"><h4 lang="en">${esc(g.book.title)}</h4>${g.hits.map((h) => `<button class="dbw-hit" data-path="${esc(h.path)}" data-title="${esc(h.title)}"><b>${isPdf(h.path) ? '<em class="dbw-tag">PDF</em> ' : ''}${esc(h.title)}</b>${h.snippet ? `<span>${esc(h.snippet)}</span>` : ''}</button>`).join('')}</section>`).join('');
     $$('[data-path]', box).forEach((b) => b.onclick = () => open(b.dataset.path, b.dataset.title));
   }
 
   function open(path, title) {
-    W.path = path.replace(/^\//, ''); W.title = title || '';
+    W.path = path.replace(/^\//, ''); W.title = title || ''; if (!isPdf(W.path)) W.pdfBack = null;
     S.tab.wiki = 'read'; S.query = ''; const inp = $('#search'); if (inp) inp.value = '';
     render();
   }
 
   // Reader: the page in a frame, with back / forward, font size, dark mode, bookmark and share.
+  const isPdf = (path) => /\.pdf($|[?#])/i.test(path || '');
   function renderReader() {
+    if (isPdf(W.path)) return renderPdf();
     const p = prefs(), font = p.font || 100, dark = p.dark !== false;
     const marked = W.bookmarks.some((b) => b.id === pid(W.path));
     root.innerHTML = `<div class="dbw-reader"><div class="dbw-bar">
@@ -185,6 +212,80 @@ const WikiView = (() => {
     $('[data-mark]', root).onclick = (e) => toggleBookmark(e.currentTarget);
     $('[data-share]', root).onclick = share;
   }
+  // PDFs (zimgit books, manuals): the webview can't show them in a frame, so pdf.js draws them here.
+  function pdfLib() {
+    if (!window.pdfjsLib) throw new Error('pdf.js is missing');
+    if (!pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.js';
+    return pdfjsLib;
+  }
+  let pdfTask = null;
+  async function renderPdf() {
+    const p = prefs(), dark = p.dark !== false;
+    const marked = W.bookmarks.some((b) => b.id === pid(W.path));
+    const zoom = () => (prefs().pdfZoom || 100) / 100;
+    if (!W.title) W.title = decodeURIComponent(W.path.split('/').pop().replace(/\.pdf.*$/i, '')).replace(/[-_]+/g, ' ');
+    root.innerHTML = `<div class="dbw-reader"><div class="dbw-bar">
+        <button class="icon-btn" data-pdfback title="${T('Back', 'Geri')}" ${W.pdfBack ? '' : 'disabled'}>${icon('left')}</button>
+        <div class="dbw-title"><b id="dbwTitle">${esc(W.title)}</b><span>${esc(bookTitle(bookOf(W.path)))} · PDF <span id="dbwPages"></span></span></div>
+        <button class="icon-btn" data-zoom="-10" title="${T('Smaller', 'Küçült')}">A−</button>
+        <span class="dbw-font" id="dbwFont">${Math.round(zoom() * 100)}%</span>
+        <button class="icon-btn" data-zoom="10" title="${T('Bigger', 'Büyüt')}">A+</button>
+        <button class="icon-btn ${dark ? 'on' : ''}" data-dark title="${T('Dark page', 'Koyu sayfa')}">${icon('moon')}</button>
+        <button class="icon-btn ${marked ? 'on' : ''}" data-mark title="${T('Favorite (8-point star)', 'Favori')}">${icon('starAz')}</button>
+        <button class="icon-btn" data-share title="${T('Share link', 'Bağlantıyı paylaş')}">${icon('external')}</button>
+      </div><div class="dbw-pdf ${dark ? 'dark' : ''}" id="dbwPdf"><div class="dbw-pdfmsg muted">${T('Opening the PDF…', 'PDF açılıyor…')}</div></div></div>`;
+    fit();
+    const box = $('#dbwPdf', root), path = W.path;
+    $('[data-pdfback]', root).onclick = () => { const b = W.pdfBack; if (b) { W.pdfBack = null; open(b.path, b.title); } };
+    $('[data-dark]', root).onclick = (e) => { const d = !(prefs().dark !== false); setPrefs({ dark: d }); e.currentTarget.classList.toggle('on', d); box.classList.toggle('dark', d); };
+    $('[data-mark]', root).onclick = (e) => toggleBookmark(e.currentTarget);
+    $('[data-share]', root).onclick = share;
+    A().dotosPut('wiki_history', pid(path), { path, title: W.title, book: bookOf(path) }).then(loadLists).then(renderSidebarIf).catch(() => { });
+    let doc;
+    try {
+      if (pdfTask) { try { pdfTask.destroy(); } catch { } }
+      pdfTask = pdfLib().getDocument({ url: A().wikiUrl(path), disableRange: true, disableStream: true, isEvalSupported: false });
+      doc = await pdfTask.promise;
+    } catch (e) {
+      if (W.path !== path) return;
+      box.innerHTML = `<div class="dbw-pdfmsg"><b>${T('The PDF did not open', 'PDF açılamadı')}</b><span class="muted">${esc(String((e && e.message) || e))}</span></div>`;
+      return;
+    }
+    if (W.path !== path || !root.contains(box)) return;
+    const pc = $('#dbwPages', root); if (pc) pc.textContent = `· ${doc.numPages} ${T('pages', 'sayfa')}`;
+    const v1 = (await doc.getPage(1)).getViewport({ scale: 1 });
+    const draw = async (d) => {
+      if (d.dataset.drawn) return; d.dataset.drawn = '1';
+      try {
+        const pg = await doc.getPage(+d.dataset.n);
+        const w = parseFloat(d.style.width), vp0 = pg.getViewport({ scale: 1 });
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const vp = pg.getViewport({ scale: (w / vp0.width) * ratio });
+        const c = document.createElement('canvas');
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        d.style.height = (vp.height / ratio) + 'px';
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        d.appendChild(c);
+      } catch { d.dataset.drawn = ''; }
+    };
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(e.target); }), { root: box, rootMargin: '800px 0px' });
+    const layout = () => {
+      const w = Math.max(200, Math.min(box.clientWidth - 32, 1100) * zoom());
+      io.disconnect(); box.innerHTML = '';
+      for (let i = 1; i <= doc.numPages; i++) {
+        const d = document.createElement('div');
+        d.className = 'dbw-pdfpage'; d.dataset.n = i;
+        d.style.width = w + 'px'; d.style.height = (w * v1.height / v1.width) + 'px';
+        box.appendChild(d); io.observe(d);
+      }
+    };
+    layout();
+    $$('[data-zoom]', root).forEach((b) => b.onclick = () => {
+      const z = Math.min(300, Math.max(40, (prefs().pdfZoom || 100) + +b.dataset.zoom));
+      setPrefs({ pdfZoom: z }); $('#dbwFont', root).textContent = z + '%';
+      const top = box.scrollTop / Math.max(1, box.scrollHeight); layout(); box.scrollTop = top * box.scrollHeight;
+    });
+  }
   function fit() {
     const r = $('.dbw-reader', root); if (!r) return;
     // Bars fixed at the bottom (the player, the iPhone's tab bar) take their part of the screen.
@@ -199,8 +300,15 @@ const WikiView = (() => {
 
   // The page in the frame says where it is now (links, back, forward): keep title and history.
   function onFrameMessage(e) {
-    const d = e.data && e.data.dbwikiPage; if (!d || S.view !== 'wiki' || !root) return;
+    if (S.view !== 'wiki' || !root) return;
     const frame = $('#dbwFrame', root); if (!frame || e.source !== frame.contentWindow) return;
+    const pdf = e.data && e.data.dbwikiPdf;
+    if (pdf) {
+      W.pdfBack = { path: W.path, title: W.title };
+      W.path = String(pdf.path || '').replace(/^\//, ''); W.title = String(pdf.title || '').slice(0, 200);
+      return render();
+    }
+    const d = e.data && e.data.dbwikiPage; if (!d) return;
     W.path = String(d.path || '').replace(/^\//, ''); W.title = String(d.title || '').slice(0, 200);
     const t = $('#dbwTitle', root); if (t) t.textContent = W.title;
     const m = $('[data-mark]', root); if (m) m.classList.toggle('on', W.bookmarks.some((b) => b.id === pid(W.path)));

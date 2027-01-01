@@ -90,3 +90,13 @@ body[data-cat="wiki"] { --accent: var(--wiki); --accent-soft: rgba(192, 132, 74,
 /* Wiki favorites use the 8-point star, filled when on (as everywhere in DotBase). */
 .dbw-bar [data-mark] svg { width: 20px; height: 20px; }
 .dbw-bar [data-mark].on svg { fill: currentColor; }
+
+/* Wiki: PDFs drawn by pdf.js */
+.dbw-pdf { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px; background: #0c0d10; }
+.dbw-pdfpage { flex: none; background: #fff; border-radius: 4px; box-shadow: 0 2px 14px rgba(0,0,0,.45); overflow: hidden; }
+.dbw-pdfpage canvas { display: block; width: 100%; height: 100%; }
+.dbw-pdf.dark .dbw-pdfpage { background: #111; }
+.dbw-pdf.dark .dbw-pdfpage canvas { filter: invert(.9) hue-rotate(180deg); }
+.dbw-pdfmsg { margin: auto; display: flex; flex-direction: column; gap: 6px; text-align: center; max-width: 480px; }
+.dbw-bar .icon-btn[disabled] { opacity: .35; pointer-events: none; }
+.dbw-tag { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(192,132,74,.18); color: #c0844a; vertical-align: 2px; }
