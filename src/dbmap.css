@@ -87,3 +87,6 @@ body[data-cat="wiki"] { --accent: var(--wiki); --accent-soft: rgba(192, 132, 74,
   .dbw-grid { grid-template-columns: 1fr; }
 }
 .dbm-card a { color: var(--accent); }
+/* Wiki favorites use the 8-point star, filled when on (as everywhere in DotBase). */
+.dbw-bar [data-mark] svg { width: 20px; height: 20px; }
+.dbw-bar [data-mark].on svg { fill: currentColor; }

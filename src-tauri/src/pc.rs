@@ -578,6 +578,16 @@ fn sync_iptv(app: &AppHandle, link: &Link) -> Res<Value> {
     Ok(json!({ "in": got, "out": sent }))
 }
 
+/// Map pins, Wiki bookmarks and history (dotos.rs), straight with the computer.
+fn sync_items(app: &AppHandle, link: &Link) -> Res<Value> {
+    let r = post_json(link, "/api/profile/items", &crate::dotos::items_snapshot(app))?;
+    if !r.is_object() || r.get("places").is_none() {
+        return Err("Update DotBase on the computer to use this.".into());
+    }
+    crate::dotos::items_take(app, &r)?;
+    Ok(json!({ "ok": true }))
+}
+
 /// One profile sync with the computer. Each part runs on its own, so one failing part (an old
 /// DotBase on the computer, say) doesn't stop the others; its error comes back in `errors`.
 #[tauri::command]
@@ -589,6 +599,7 @@ pub async fn pc_sync_profile(app: AppHandle) -> Res<Value> {
             ("youtube", sync_youtube as fn(&AppHandle, &Link) -> Res<Value>),
             ("link", sync_link),
             ("iptv", sync_iptv),
+            ("items", sync_items),
         ] {
             match part(&app, &link) {
                 Ok(v) => out[name] = v,

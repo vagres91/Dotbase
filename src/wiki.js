@@ -2,7 +2,7 @@
 // The offline library on DotOS Server (kiwix-serve on port 8081: Wikipedia, iFixit, Stack
 // Exchange, survival and medicine guides…). The Tailscale address is tried first, then the home
 // one (dotos.rs `reachable`). Pages are read through DotBase's local server (maps.rs
-// `/wiki/…`), which adds dark mode and font size to them. Bookmarks and history are kept in
+// `/wiki/…`), which adds dark mode and font size to them. Favorites (8-point star) and history are kept in
 // DotOS Server's `wiki_bookmarks` / `wiki_history` collections, so they follow you.
 const WikiView = (() => {
   const W = { state: 'idle', base: '', books: [], bookmarks: [], history: [], path: '', title: '', results: new Map(), started: false, searchTimer: null, searching: '' };
@@ -67,7 +67,7 @@ const WikiView = (() => {
   }
 
   function tabs() {
-    const t = [['library', T('Library', 'Kitaplık'), 'bookOpen'], ['bookmarks', T('Bookmarks', 'Yer imleri'), 'bookmark'], ['history', T('History', 'Geçmiş'), 'clock']];
+    const t = [['library', T('Library', 'Kitaplık'), 'bookOpen'], ['bookmarks', T('Favorites', 'Favoriler'), 'starAz'], ['history', T('History', 'Geçmiş'), 'clock']];
     if (W.path) t.push(['read', T('Reading', 'Okunan'), 'fileText']);
     return t;
   }
@@ -172,7 +172,7 @@ const WikiView = (() => {
         <span class="dbw-font" id="dbwFont">${font}%</span>
         <button class="icon-btn" data-font="10" title="${T('Bigger text', 'Büyük yazı')}">A+</button>
         <button class="icon-btn ${dark ? 'on' : ''}" data-dark title="${T('Dark page', 'Koyu sayfa')}">${icon('moon')}</button>
-        <button class="icon-btn ${marked ? 'on' : ''}" data-mark title="${T('Bookmark', 'Yer imi')}">${icon('bookmark')}</button>
+        <button class="icon-btn ${marked ? 'on' : ''}" data-mark title="${T('Favorite (8-point star)', 'Favori')}">${icon('starAz')}</button>
         <button class="icon-btn" data-share title="${T('Share link', 'Bağlantıyı paylaş')}">${icon('external')}</button>
       </div><iframe id="dbwFrame" class="dbw-frame" src="${esc(A().wikiUrl(W.path))}" referrerpolicy="no-referrer"></iframe></div>`;
     fit();
@@ -215,7 +215,7 @@ const WikiView = (() => {
       if (on) await A().dotosRemove('wiki_bookmarks', id);
       else await A().dotosPut('wiki_bookmarks', id, { path: W.path, title: W.title, book: bookOf(W.path) });
       await loadLists(); btn.classList.toggle('on', !on); renderSidebarIf();
-    } catch (e) { toast('wiki', T('Could not save the bookmark', 'Yer imi kaydedilemedi'), String(e)); }
+    } catch (e) { toast('wiki', T('Could not save the favorite', 'Favori kaydedilemedi'), String(e)); }
   }
   async function share() {
     const url = `${W.base}/${W.path}`;
@@ -226,13 +226,13 @@ const WikiView = (() => {
   function renderList(tab) {
     const list = tab === 'bookmarks' ? W.bookmarks : W.history;
     const coll = tab === 'bookmarks' ? 'wiki_bookmarks' : 'wiki_history';
-    root.innerHTML = `<div class="dbw-page"><div class="dbw-head"><h2>${tab === 'bookmarks' ? T('Bookmarks', 'Yer imleri') : T('History', 'Geçmiş')}</h2>
+    root.innerHTML = `<div class="dbw-page"><div class="dbw-head"><h2>${tab === 'bookmarks' ? T('Favorites', 'Favoriler') : T('History', 'Geçmiş')}</h2>
       ${tab === 'history' && list.length ? `<button class="btn" data-clear>${icon('trash')}${T('Clear history', 'Geçmişi temizle')}</button>` : ''}</div>
-      ${list.length ? `<div class="dbm-list">${list.map((it) => `<div class="dbm-row"><span class="dbm-ic">${icon(tab === 'bookmarks' ? 'bookmark' : 'clock')}</span>
+      ${list.length ? `<div class="dbm-list">${list.map((it) => `<div class="dbm-row"><span class="dbm-ic">${icon(tab === 'bookmarks' ? 'starAz' : 'clock')}</span>
         <button class="dbm-txt dbw-open" data-path="${esc(it.path)}" data-title="${esc(it.title || '')}"><b>${esc(it.title || it.path)}</b><span>${esc(bookTitle(it.book || bookOf(it.path)))} · ${fmtDate(it.at)}</span></button>
         <button class="icon-btn" data-del="${esc(it.id)}" title="${T('Remove', 'Kaldır')}">${icon('x')}</button></div>`).join('')}</div>`
-        : `<div class="empty"><div class="big">${icon(tab === 'bookmarks' ? 'bookmark' : 'clock')}</div><h3>${tab === 'bookmarks' ? T('No bookmarks yet', 'Henüz yer imi yok') : T('Nothing read yet', 'Henüz bir şey okunmadı')}</h3>
-          <p>${T('They are kept on DotOS Server, so every DotBase has the same list.', 'DotOS Server\'da tutulur, böylece her DotBase\'de aynı liste olur.')}</p></div>`}</div>`;
+        : `<div class="empty"><div class="big">${icon(tab === 'bookmarks' ? 'starAz' : 'clock')}</div><h3>${tab === 'bookmarks' ? T('No favorites yet', 'Henüz favori yok') : T('Nothing read yet', 'Henüz bir şey okunmadı')}</h3>
+          <p>${T('Tap the star on a page. Favorites and history move to every DotBase through DotOS Server, and straight between the phone and the computer.', 'Bir sayfada yıldıza dokun. Favoriler ve geçmiş DotOS Server üzerinden, ayrıca telefonla bilgisayar arasında doğrudan her DotBase\'e geçer.')}</p></div>`}</div>`;
     $$('[data-path]', root).forEach((b) => b.onclick = () => open(b.dataset.path, b.dataset.title));
     $$('[data-del]', root).forEach((b) => b.onclick = async () => { await A().dotosRemove(coll, b.dataset.del).catch(() => { }); await loadLists(); renderList(tab); renderSidebarIf(); });
     const clr = $('[data-clear]', root);

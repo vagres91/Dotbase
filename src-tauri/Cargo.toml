@@ -1,6 +1,6 @@
 [package]
 name = "dotbase"
-version = "4.11.0"
+version = "5.0.0"
 description = "DotBase"
 authors = ["Alchemia Development"]
 edition = "2021"
