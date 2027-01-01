@@ -30,6 +30,8 @@ const OsMenu = (() => {
     if (world === 'link') return LinkView.tabs();
     if (world === 'store') return StoreView.tabs();
     if (world === 'pdev') return PdevView.tabs();
+    if (world === 'map') return MapView.tabs();
+    if (world === 'wiki') return WikiView.tabs();
     return CATS[world].tabs;
   }
 

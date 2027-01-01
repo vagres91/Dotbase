@@ -75,6 +75,13 @@ fn handle(stream: TcpStream, port: u16, token: &str, roots: &Roots) -> io::Resul
     if let Some(query) = rest.strip_prefix("tv?u=") {
         return stream_proxy(&mut out, &percent_decode(query), &format!("http://127.0.0.1:{port}/{token}/tv?u="));
     }
+    // DB Map tiles and DB Wiki pages from DotOS Server, see maps.rs.
+    if let Some(name) = rest.strip_prefix("maps/") {
+        return crate::maps::serve_map(&mut out, name, range.as_deref(), method == "HEAD");
+    }
+    if let Some(path) = rest.strip_prefix("wiki/") {
+        return crate::maps::serve_wiki(&mut out, path, range.as_deref(), method == "HEAD", &format!("{prefix}wiki/"));
+    }
     // A file on the computer (DotBase on the iPhone), see pc.rs.
     if let Some(id) = rest.strip_prefix("pc/") {
         return crate::pc::proxy(&mut out, id.split(['?', '#']).next().unwrap_or(""), range.as_deref());

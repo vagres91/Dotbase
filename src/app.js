@@ -22,12 +22,15 @@ const CATS = {
   edu: { label: 'Edu', suffix: 'EDU', icon: 'edu', color: '#2f93d6', tabs: [] },
   link: { label: 'Link', suffix: 'link', icon: 'link', color: '#5b1fb8', tabs: [] },
   store: { label: 'Store', suffix: 'store', icon: 'bag', color: '#e2449a', tabs: [] },
-  pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] }
+  pdev: { label: 'Pdev', suffix: 'pdev', icon: 'fileText', color: '#f2b01e', tabs: [] },
+  // From DotOS Server, the phone at home (map.js, wiki.js).
+  map: { label: 'Map', suffix: 'map', icon: 'map', color: '#2fb672', tabs: [] },
+  wiki: { label: 'Wiki', suffix: 'wiki', icon: 'bookOpen', color: '#c0844a', tabs: [] }
 };
 // iPhone: the Music tile opens the separate DB Music app (openDbMusic in phone.js).
-const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
+const ORDER = ['edu', 'music', 'tv', 'photos', 'star', 'link', 'map', 'wiki', 'pdev', 'store'].filter((k) => !(typeof IOS !== 'undefined' && IOS && (k === 'store' || k === 'pdev')));
 // Her uygulamanın kendi Home sekmesi (DotBase ana menüsü sadece sol üstteki logodan açılır)
-const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' };
+const HOME_TAB = { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home', map: 'map', wiki: 'library' };
 const COURSE_ICONS = ['calc', 'globe', 'code', 'book', 'lightbulb', 'sparkles'];
 function courseIcon(name, i) { const n = name.toLowerCase(); if (/math|calc|matem/.test(n)) return 'calc'; if (/ielts|toefl|english|ingiliz|lang|dil/.test(n)) return 'globe'; if (/program|code|kod|js|python|web/.test(n)) return 'code'; return COURSE_ICONS[i % COURSE_ICONS.length]; }
 const COURSE_COLORS = ['#2f93d6', '#19c0e6', '#ff5b37', '#8b4af0', '#5d67ee', '#ff8a4c'];
@@ -47,7 +50,7 @@ const S = {
   os: '',
   systemShortcuts: false,
   view: 'home',
-  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home' },
+  tab: { music: 'home', tv: 'home', photos: 'home', edu: 'home', star: 'main', link: 'all', store: 'all', pdev: 'home', map: 'map', wiki: 'library' },
   detail: null,            // { kind: 'album'|'artist'|'playlist'|'series', key }
   lib: { music: [], tv: [], photos: [], edu: [] },
   settings: {}, playlists: [], progress: {}, recent: [], yt: [],
@@ -62,7 +65,7 @@ async function init() {
   const info = (api.appInfo ? await api.appInfo().catch(() => null) : null) || {};
   // IPTV is a tab of TV; an old "DotBase IPTV" launcher (--app iptv) opens TV there.
   if (info.mode === 'iptv') { info.mode = 'tv'; S.tab.tv = 'iptv'; }
-  S.mode = ['music', 'tv', 'edu', 'photos', 'star', 'link', 'store', 'pdev'].includes(info.mode) ? info.mode : 'all';
+  S.mode = ['music', 'tv', 'edu', 'photos', 'star', 'link', 'store', 'pdev', 'map', 'wiki'].includes(info.mode) ? info.mode : 'all';
   window.__dotbaseVersion = info.version || '';
   S.os = info.os || ''; S.systemShortcuts = !!info.systemShortcuts;
   if (S.mode !== 'all') { S.view = S.mode; document.body.dataset.mode = S.mode; }
@@ -92,7 +95,7 @@ async function init() {
   PdevView.setContext(storeCtx());
   render();
   if (S.mode === 'all') S.lib = await api.scanAll();
-  else if (!['star', 'link', 'store', 'pdev'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
+  else if (!['star', 'link', 'store', 'pdev', 'map', 'wiki'].includes(S.mode)) S.lib[S.mode] = await api.scan(S.mode);      // ayrı uygulama yalnızca kendi klasörünü tarar
   if (IOS) S.lib.music = [];
   normalizeMusic();
   if (S.lib.music) MusicDupes.check();
@@ -194,6 +197,7 @@ function render(light) {
   document.body.dataset.cat = S.view;
   if (MAP.map && !(S.view === 'photos' && S.tab.photos === 'places')) { try { MAP.map.remove(); } catch (_) { } MAP.map = null; }
   if (!light) renderLogo();
+  if (S.view !== 'map') MapView.stop();
   const body = $('#body');
   const main = $('#main');
   main.className = 'main';
@@ -218,6 +222,8 @@ function render(light) {
     else if (S.view === 'link') { main.innerHTML = '<div id="linkRoot"></div>'; LinkView.render(S.tab.link, $('#linkRoot'), linkCtx()); }
     else if (S.view === 'store') { main.innerHTML = '<div id="storeRoot"></div>'; StoreView.render(S.tab.store, $('#storeRoot'), storeCtx()); }
     else if (S.view === 'pdev') { main.innerHTML = '<div id="pdevRoot"></div>'; PdevView.render(S.tab.pdev, $('#pdevRoot'), storeCtx('pdev')); }
+    else if (S.view === 'map') { main.innerHTML = '<div id="mapRoot"></div>'; MapView.render(S.tab.map, $('#mapRoot'), storeCtx('map')); }
+    else if (S.view === 'wiki') { main.innerHTML = '<div id="wikiRoot"></div>'; WikiView.render(S.tab.wiki, $('#wikiRoot'), storeCtx('wiki')); }
   }
   main.classList.toggle('tinted', !!main.querySelector('.tint'));
   bindMain();
@@ -266,12 +272,14 @@ function renderSidebar() {
   if (cat === 'link') tabs = LinkView.tabs();
   if (cat === 'store') tabs = StoreView.tabs();
   if (cat === 'pdev') tabs = PdevView.tabs();
+  if (cat === 'map') tabs = MapView.tabs();
+  if (cat === 'wiki') tabs = WikiView.tabs();
   const counts = sideCounts(cat);
   $('#sidebar').innerHTML = `
     <div class="side-label">${c.label}</div>
     ${tabs.map(([k, l, ic, col]) => `<button class="tab ${S.tab[cat] === k ? 'active' : ''}" data-tab="${esc(k)}">${col ? `<span class="ti" style="color:${col}">${icon(ic)}</span>` : icon(ic)}<span>${esc(l)}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')}
     <div class="side-foot">
-      ${cat === 'link' ? LinkView.sideFoot() : iptvOpen() ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat !== 'star' ? `
+      ${cat === 'link' ? LinkView.sideFoot() : iptvOpen() ? IptvView.sideFoot() : cat === 'store' ? StoreView.sideFoot() : cat === 'pdev' ? PdevView.sideFoot() : cat === 'map' ? MapView.sideFoot() : cat === 'wiki' ? WikiView.sideFoot() : cat !== 'star' ? `
         <div class="live" title="${esc(S.settings.rootPath)}"><span class="dot"></span><span class="path">Live · ${esc(folderName(cat))}</span></div>
         <button class="ghost-btn" data-open-folder="${cat}">${icon('folder')}Open folder</button>` : `
         <div class="live"><span>${icon('pin')}</span><span class="path">${esc(S.settings.city || '')} · ${(+S.settings.lat).toFixed(2)}, ${(+S.settings.lon).toFixed(2)}</span></div>`}
@@ -294,6 +302,8 @@ function sideCounts(cat) {
   if (cat === 'link') return LinkView.counts();
   if (cat === 'store') return StoreView.counts();
   if (cat === 'pdev') return PdevView.counts();
+  if (cat === 'map') return MapView.counts();
+  if (cat === 'wiki') return WikiView.counts();
   if (cat === 'edu') { const o = { videos: L.filter(x => x.type === 'video').length, docs: L.filter(x => x.type === 'doc').length, youtube: S.yt.length, flash: flashDue().length || null }; for (const [k, v] of groupBy(L.filter(x => x.sub), x => x.sub)) o['c:' + k] = v.length; return o; }
   return {};
 }
@@ -338,7 +348,7 @@ function renderHome() {
   const counts = {
     music: IOS ? 'Open DB Music' : `${S.lib.music.length} songs`, tv: `${S.lib.tv.length} videos${IptvView.count() ? ` · ${IptvView.count()} channels` : ''}`, photos: `${S.lib.photos.length} items`,
     edu: `${S.lib.edu.length} lessons${S.yt.length ? ' · ' + S.yt.length + ' lists' : ''}`, star: 'Tonight\'s sky',
-    link: LinkView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount()
+    link: LinkView.homeCount(), store: StoreView.homeCount(), pdev: PdevView.homeCount(), map: MapView.homeCount(), wiki: WikiView.homeCount()
   };
   const h = new Date().getHours();
   const greet = h < 6 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -1658,12 +1668,14 @@ function openSettings() {
     ${S.os === 'linux' && !S.systemShortcuts && S.mode === 'all' ? `<div class="field"><label>Separate apps</label><div class="row"><button class="btn" id="stShortcuts">${icon('plus')}Add app shortcuts</button></div>
       <div class="hint">Adds DotBase Music, TV, Edu, Media and Star to your app menu. Each one opens only its own part. From a terminal: dotbase --app music</div></div>` : ''}
     ${integrationsHTML()}
+    ${DotOS.html()}
     <div class="st-section">${icon('download')}Data</div>
     ${backupFieldHTML()}
     <div class="actions"><button class="btn" data-c>Cancel</button><button class="btn primary" data-ok>Save</button></div></div>`;
   document.body.appendChild(bg);
   bindBackup(bg);
   const integrations = bindIntegrations(bg);
+  const dotos = DotOS.bind(bg);
   const sc = $('#stShortcuts', bg);
   if (sc) sc.onclick = () => api.createShortcuts().then(p => toast('music', 'Shortcuts added', p), e => toast('music', 'Could not add shortcuts', String(e))); 
   let root = s.rootPath, theme = s.theme || 'dark';
@@ -1671,7 +1683,7 @@ function openSettings() {
   if ($('#stPick', bg)) $('#stPick', bg).onclick = async () => { const p = await api.chooseRoot(); if (p) { root = p; $('#stRoot', bg).textContent = p; } };
   $('[data-c]', bg).onclick = () => { applyTheme(s.theme); bg.remove(); };
   $('[data-ok]', bg).onclick = async () => {
-    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: ($('#stVoice', bg) || {}).value || s.voiceModel || 'base', ...integrations() };
+    const ns = { rootPath: root, city: $('#stCity', bg).value.trim(), lat: parseFloat($('#stLat', bg).value) || s.lat, lon: parseFloat($('#stLon', bg).value) || s.lon, lpKey: $('#stKey', bg).value.trim(), theme, voiceModel: ($('#stVoice', bg) || {}).value || s.voiceModel || 'base', ...integrations(), ...dotos() };
     const tmdbChanged = ns.tmdbKey !== (s.tmdbKey || '');
     const rootChanged = root !== s.rootPath;
     S.settings = await api.saveSettings(ns);
@@ -1696,7 +1708,7 @@ function bindTop() {
   inp.oninput = () => {
     S.query = inp.value;
     $('#searchClear').hidden = !S.query; $('#searchKbd').hidden = !!S.query;
-    if (S.view === 'star') return;
+    if (S.view === 'star' || S.view === 'map') return;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => render(true), 120);   // her tuşta değil, yazmayı bırakınca; logo/sidebar yeniden çizilmez
   };

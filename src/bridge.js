@@ -40,6 +40,23 @@
     // IPTV streams through the local server (media-player user agent, no CORS limits).
     streamUrl: (u) => `${base()}/tv?u=${encodeURIComponent(u)}`,
     saveSettings: (settings) => invoke('save_settings', { settings }),
+    // DotOS Server, the shared library at home (dotos.rs)
+    dotosStatus: () => invoke('dotos_status'),
+    dotosSyncNow: () => invoke('dotos_sync_now'),
+    dotosCheck: (url) => invoke('dotos_check', { url }),
+    // Map pins, Wiki bookmarks and history, synced through DotOS Server
+    dotosItems: (coll) => invoke('dotos_items', { coll }),
+    dotosPut: (coll, id, data) => invoke('dotos_put', { coll, id, data }),
+    dotosRemove: (coll, id) => invoke('dotos_remove', { coll, id }),
+    // DB Map and DB Wiki (maps.rs): files and pages through the local server
+    mapUrl: (name) => `${base()}/maps/${name}`,
+    mapInfo: (name) => invoke('map_info', { name }),
+    mapDownload: (name) => invoke('map_download', { name }),
+    mapCancel: () => invoke('map_cancel'),
+    mapDelete: (name) => invoke('map_delete', { name }),
+    wikiUrl: (path) => `${base()}/wiki/${path}`,
+    wikiProbe: () => invoke('wiki_probe'),
+    wikiGet: (path) => invoke('wiki_get', { path }),
     chooseRoot: () => invoke('choose_root'),
     confirm: (message) => invoke('confirm_dialog', { message }),
     openFolder: (cat) => invoke('open_folder', { cat }),

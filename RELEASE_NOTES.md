@@ -1,3 +1,23 @@
+## DotBase 4.11.0
+
+**DotOS Server**
+- **One shared library at home:** DotBase now syncs with DotOS Server (the phone at home, 192.168.1.62:8080). Edu YouTube lists, Link pages and IPTV lists go to the server and come back to every DotBase, even when the computer and the iPhone are never open at the same time.
+- **On its own:** it syncs a few seconds after start and then every 90 seconds. Deleting something on one device deletes it on the others; adding it again later brings it back.
+- **Settings → DotOS Server:** turn it on or off, change the address (a Tailscale address works too), press Sync now and see what came in and went out.
+- **Secret stays private:** Link's Secret pages never go to the server.
+
+**DB Map (new)**
+- **An offline map of Turkey** from DotOS Server (OpenStreetMap, Protomaps dark style, drawn with MapLibre). Fonts and icons are inside DotBase, so no internet is needed.
+- **Download it for hikes:** Offline map shows the size and downloads it once to this device; update or delete it there. A stopped download continues where it stopped.
+- **My location, compass and scale bar.** Hold (or right-click) on the map to drop a pin; pins are kept on DotOS Server and show on every DotBase.
+- © OpenStreetMap contributors is always shown on the map.
+
+**DB Wiki (new)**
+- **The offline library on DotOS Server:** Wikipedia, iFixit, Stack Exchange, energy, survival and medicine books, in a grid.
+- **One search across every book** from the top bar, results grouped by book.
+- **Reader:** back, forward, font size, dark pages, share link. Bookmarks and history sync between devices.
+- Tailscale is tried first, then the home Wi-Fi; if neither answers, it says "Library unreachable".
+
 ## DotBase 4.10.0
 
 **Music**
