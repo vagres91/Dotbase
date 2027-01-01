@@ -612,6 +612,46 @@ pub fn dotos_remove(app: AppHandle, coll: String, id: String) -> Res<()> {
     Ok(())
 }
 
+/* ---------- Phone ↔ computer, without the server ----------
+ * The phone's profile sync with the computer (pc.rs → lan.rs `/api/profile/items`) swaps the
+ * same pins, bookmarks and history directly, so they move even when DotOS Server is off. */
+
+/// Every synced collection as { coll: { id: { data, at, deleted } } }.
+pub fn items_snapshot(app: &AppHandle) -> Value {
+    let mut out = serde_json::Map::new();
+    for coll in ITEM_COLLECTIONS {
+        out.insert(coll.to_string(), Value::Object(local_items(app, coll)));
+    }
+    Value::Object(out)
+}
+
+/// Takes the other device's snapshot (newest `at` wins per id) and returns the merged one.
+pub fn items_take(app: &AppHandle, theirs: &Value) -> Res<Value> {
+    for coll in ITEM_COLLECTIONS {
+        let Some(other) = theirs[coll].as_object() else { continue };
+        let mut mine = local_items(app, coll);
+        let mut changed = false;
+        for (id, l) in other {
+            if check_id(id).is_err() || !l.is_object() {
+                continue;
+            }
+            let at = l["at"].as_u64().unwrap_or(0);
+            if mine.get(id).and_then(|m| m["at"].as_u64()).map_or(true, |m| at > m) {
+                mine.insert(id.clone(), json!({ "data": l["data"], "at": at, "deleted": l["deleted"] == true }));
+                changed = true;
+            }
+        }
+        if coll == "wiki_history" {
+            trim_history(&mut mine);
+        }
+        if changed {
+            save_items(app, coll, mine)?;
+            let _ = app.emit("dotos-items", json!({ "coll": coll }));
+        }
+    }
+    Ok(items_snapshot(app))
+}
+
 /* ---------- Running it ---------- */
 
 fn data_dir(app: &AppHandle) -> Res<PathBuf> {

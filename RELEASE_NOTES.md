@@ -1,3 +1,9 @@
+## DotBase 5.0.0
+
+**Map pins and Wiki favorites on every device**
+- **Straight between the phone and the computer:** map pins, Wiki favorites and Wiki history now also move when the iPhone connects to this computer, even if DotOS Server is off. Through DotOS Server they keep moving as before. The newest change wins.
+- **Wiki favorites use the 8-point star**, like favorites everywhere in DotBase.
+
 ## DotBase 4.11.0
 
 **DotOS Server**

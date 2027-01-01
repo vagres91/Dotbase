@@ -950,6 +950,14 @@ fn handle(mut out: TcpStream, addr: SocketAddr, shared: &Shared) -> io::Result<(
                 Err(_) => server::simple(&mut out, "500 Internal Server Error"),
             }
         }
+        // Map pins, Wiki bookmarks and history (dotos.rs): newest change wins, both ways.
+        ("POST", "/api/profile/items") => {
+            let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
+            match crate::dotos::items_take(&shared.app, &body) {
+                Ok(v) => send_json(&mut out, &v),
+                Err(_) => server::simple(&mut out, "500 Internal Server Error"),
+            }
+        }
         ("POST", "/api/profile/link") => {
             let link = shared.app.state::<crate::link::LinkState>();
             let theirs: crate::link::sync::Snapshot = serde_json::from_slice(&req.body).unwrap_or_default();
