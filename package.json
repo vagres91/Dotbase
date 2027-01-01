@@ -1,6 +1,6 @@
 {
   "name": "dotbase",
-  "version": "5.0.1",
+  "version": "5.1.0",
   "private": true,
   "description": "DotBase desktop media hub",
   "scripts": {

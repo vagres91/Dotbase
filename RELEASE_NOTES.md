@@ -1,3 +1,11 @@
+## DotBase 5.1.0
+
+**Everything on DotOS Server**
+- **Music favorites and playlists** go to DotOS Server and come back on every DotBase. Songs are matched by their place inside the library folder, so a second computer (Windows too) with the same library finds them.
+- **Where you left a film or an episode** moves between devices; the newest one wins.
+- **Shared settings:** theme, city (Star), subtitles, equalizer, crossfade, music sort order, artist merges, Edu flashcards, notes, study goal and Pomodoro. Folders, volume and other device choices stay on each device.
+- A device that joins for the first time takes what is already on the server instead of overwriting it.
+
 ## DotBase 5.0.1
 
 **Wiki fixes**

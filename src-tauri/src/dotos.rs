@@ -754,6 +754,295 @@ pub fn reachable(app: &AppHandle, port: u16, probe: &str) -> Res<String> {
     Err("unreachable".into())
 }
 
+/* ---------- Everything else: music favorites, playlists, watch progress, settings ---------- */
+
+/// Settings that belong to the person, not to one device. Folders, window and device choices
+/// (rootPath, volume, closeToTray, Discord, the server address…) stay on each device.
+pub const SHARED_SETTINGS: [&str; 24] = [
+    "theme", "city", "lat", "lon", "tmdbKey", "tmdbLang", "subLang", "subSize", "subBg", "autoNext", "crossfade", "eq",
+    "musicSort", "artistAliases", "courseStyle", "studyGoal", "studyLog", "pomo", "flash", "flashNewPerDay", "eduNotes",
+    "flashNewSeen", "recapSeen", "lang",
+];
+pub const STATE_COLLECTIONS: [&str; 4] = ["music_fav", "music_playlist", "progress", "settings"];
+
+/// FNV-1a: a short id that stays the same on every device and in every version.
+fn fnv(s: &str) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("{h:016x}")
+}
+
+/// A file inside the library folder is kept relative to it, so another computer with the same
+/// library (in another folder, or on Windows) finds the same song or video.
+pub fn rel_path(root: &str, p: &str) -> String {
+    let p = p.replace('\\', "/");
+    let r = root.replace('\\', "/");
+    let r = r.trim_end_matches('/');
+    if r.is_empty() {
+        return p;
+    }
+    match p.strip_prefix(r).and_then(|s| s.strip_prefix('/')) {
+        Some(s) => s.to_string(),
+        None => p,
+    }
+}
+
+pub fn abs_path(root: &str, k: &str) -> String {
+    let outside = k.starts_with('/') || k.contains("://") || (k.len() > 2 && k.as_bytes()[1] == b':');
+    if outside || root.is_empty() {
+        return k.to_string();
+    }
+    let sep = if root.contains('\\') { "\\" } else { "/" };
+    format!("{}{sep}{}", root.trim_end_matches(['/', '\\']), if sep == "\\" { k.replace('/', "\\") } else { k.to_string() })
+}
+
+/// The data of a doc without its stamp, for telling whether it changed.
+fn sig(d: &Value) -> String {
+    let mut d = d.clone();
+    if let Some(o) = d.as_object_mut() {
+        o.remove("at");
+    }
+    fnv(&d.to_string())
+}
+
+/// The app's state as documents: collection → id → data.
+pub fn state_docs(st: &Value, root: &str) -> BTreeMap<&'static str, serde_json::Map<String, Value>> {
+    let mut out: BTreeMap<&'static str, serde_json::Map<String, Value>> = BTreeMap::new();
+    let favs = out.entry("music_fav").or_default();
+    for p in st["settings"]["favorites"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let k = rel_path(root, p);
+        favs.insert(fnv(&k), json!({ "key": k }));
+    }
+    let pls = out.entry("music_playlist").or_default();
+    for pl in st["playlists"].as_array().into_iter().flatten() {
+        let Some(id) = pl["id"].as_str() else { continue };
+        let mut d = pl.clone();
+        d["tracks"] = Value::Array(pl["tracks"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| json!(rel_path(root, t))).collect());
+        pls.insert(fnv(id), d);
+    }
+    let prog = out.entry("progress").or_default();
+    for (p, info) in st["progress"].as_object().into_iter().flatten() {
+        if !info.is_object() {
+            continue;
+        }
+        let k = rel_path(root, p);
+        let mut d = info.clone();
+        d["key"] = json!(k);
+        prog.insert(fnv(&k), d);
+    }
+    let set = out.entry("settings").or_default();
+    for k in SHARED_SETTINGS {
+        let v = &st["settings"][k];
+        if !v.is_null() {
+            set.insert(k.to_string(), json!({ "v": v }));
+        }
+    }
+    out
+}
+
+/// Local docs with stamps. `shadow` remembers each doc's signature and stamp from the last sync:
+/// a changed doc gets a new stamp, a doc that is gone becomes a removal. Docs seen for the first
+/// time get stamp 0 (progress keeps its own), so a new device never overwrites the server.
+pub fn stamped(coll: &str, now_docs: &serde_json::Map<String, Value>, shadow: &Value, now: u64) -> serde_json::Map<String, Value> {
+    let mut local = serde_json::Map::new();
+    for (id, d) in now_docs {
+        let s = sig(d);
+        let prev = &shadow[id];
+        let own = d["at"].as_u64();
+        let at = if prev["s"].as_str() == Some(s.as_str()) && prev["deleted"] != true {
+            prev["at"].as_u64().unwrap_or(0)
+        } else if let Some(a) = own {
+            a
+        } else if prev.is_object() {
+            now
+        } else {
+            0
+        };
+        local.insert(id.clone(), json!({ "data": d, "at": at, "deleted": false }));
+    }
+    for (id, prev) in shadow.as_object().into_iter().flatten() {
+        if now_docs.contains_key(id) {
+            continue;
+        }
+        // A setting that is gone is only unset here; it is never removed everywhere.
+        if coll == "settings" {
+            continue;
+        }
+        let at = if prev["deleted"] == true { prev["at"].as_u64().unwrap_or(now) } else { now };
+        local.insert(id.clone(), json!({ "data": null, "at": at, "deleted": true }));
+    }
+    local
+}
+
+pub fn shadow_of(local: &serde_json::Map<String, Value>) -> Value {
+    Value::Object(
+        local
+            .iter()
+            .map(|(id, l)| {
+                let s = if l["data"].is_object() { json!(sig(&l["data"])) } else { Value::Null };
+                (id.clone(), json!({ "s": s, "at": l["at"], "deleted": l["deleted"] }))
+            })
+            .collect(),
+    )
+}
+
+fn alive_docs(local: &serde_json::Map<String, Value>) -> Vec<(String, u64, Value)> {
+    let mut v: Vec<(String, u64, Value)> = local
+        .iter()
+        .filter(|(_, l)| l["deleted"] != true && l["data"].is_object())
+        .map(|(id, l)| (id.clone(), l["at"].as_u64().unwrap_or(0), l["data"].clone()))
+        .collect();
+    v.sort_by_key(|x| x.1);
+    v
+}
+
+/// Writes synced docs back into the app's state (`v` is the whole store).
+pub fn apply_state(v: &mut Value, coll: &str, local: &serde_json::Map<String, Value>, root: &str) {
+    let alive = alive_docs(local);
+    match coll {
+        "music_fav" => {
+            let keep: Vec<String> = alive.iter().filter_map(|(_, _, d)| d["key"].as_str().map(String::from)).collect();
+            let mut list: Vec<Value> = v["settings"]["favorites"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| p.as_str().is_some_and(|p| { let k = rel_path(root, p); keep.contains(&k) || !local.contains_key(&fnv(&k)) }))
+                .collect();
+            for k in keep {
+                let p = abs_path(root, &k);
+                if !list.iter().any(|x| x.as_str().is_some_and(|x| rel_path(root, x) == k)) {
+                    list.push(json!(p));
+                }
+            }
+            v["settings"]["favorites"] = Value::Array(list);
+        }
+        "music_playlist" => {
+            let old = v["playlists"].as_array().cloned().unwrap_or_default();
+            let mut list: Vec<Value> = Vec::new();
+            let to_pl = |d: &Value| {
+                let mut p = d.clone();
+                if let Some(o) = p.as_object_mut() {
+                    o.remove("at");
+                }
+                p["tracks"] = Value::Array(d["tracks"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| json!(abs_path(root, t))).collect());
+                p
+            };
+            for o in &old {
+                let id = fnv(o["id"].as_str().unwrap_or(""));
+                if let Some((_, _, d)) = alive.iter().find(|(i, _, _)| *i == id) {
+                    list.push(to_pl(d));
+                } else if !local.contains_key(&id) {
+                    list.push(o.clone()); // made here while this sync ran
+                }
+            }
+            for (id, _, d) in &alive {
+                if !old.iter().any(|o| fnv(o["id"].as_str().unwrap_or("")) == *id) {
+                    list.push(to_pl(d));
+                }
+            }
+            v["playlists"] = Value::Array(list);
+        }
+        "progress" => {
+            let mut map = serde_json::Map::new();
+            for (_, at, d) in &alive {
+                let Some(k) = d["key"].as_str() else { continue };
+                let mut info = d.clone();
+                if let Some(o) = info.as_object_mut() {
+                    o.remove("key");
+                }
+                info["at"] = json!(at);
+                map.insert(abs_path(root, k), info);
+            }
+            // Progress this device keeps for files outside the synced set stays.
+            for (k, info) in v["progress"].as_object().cloned().unwrap_or_default() {
+                let id = fnv(&rel_path(root, &k));
+                if !local.contains_key(&id) {
+                    map.insert(k, info);
+                }
+            }
+            v["progress"] = Value::Object(map);
+        }
+        "settings" => {
+            for (id, _, d) in &alive {
+                if SHARED_SETTINGS.contains(&id.as_str()) {
+                    v["settings"][id.as_str()] = d["v"].clone();
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `items` for the state collections: a doc this device has never synced (stamp 0) takes the
+/// server's copy when there is one, so a new device joins the others instead of overwriting them.
+pub fn state_items(srv: &dyn Server, m: &mut Mirror, coll: &str, local: &mut serde_json::Map<String, Value>) -> Res<Counts> {
+    let mut took = 0;
+    for (id, l) in local.iter_mut() {
+        if l["at"].as_u64() != Some(0) || l["deleted"] == true {
+            continue;
+        }
+        if let Some(d) = m.alive(coll, id) {
+            let at = stamp(d);
+            let mut theirs = d.data.clone();
+            if let Some(o) = theirs.as_object_mut() {
+                o.remove("at");
+            }
+            if sig(&theirs) != sig(&l["data"]) {
+                took += 1;
+            }
+            *l = json!({ "data": theirs, "at": at, "deleted": false });
+        }
+    }
+    let mut c = items(srv, m, coll, local)?;
+    c.got += took;
+    Ok(c)
+}
+
+fn sync_state(app: &AppHandle, srv: &dyn Server, m: &mut Mirror, out: &mut Value) {
+    let core = app.state::<Core>();
+    let Ok(st) = core.store.public_state() else { return };
+    let root = st["settings"]["rootPath"].as_str().unwrap_or("").to_string();
+    let docs = state_docs(&st, &root);
+    let now = now_ms();
+    let mut changed = false;
+    let mut shadows = serde_json::Map::new();
+    let mut results: Vec<(&str, serde_json::Map<String, Value>, usize)> = Vec::new();
+    for coll in STATE_COLLECTIONS {
+        let empty = serde_json::Map::new();
+        let mut local = stamped(coll, docs.get(coll).unwrap_or(&empty), &st["dotosShadow"][coll], now);
+        match state_items(srv, m, coll, &mut local) {
+            Ok(c) => {
+                out[coll] = json!({ "in": c.got, "out": c.sent });
+                shadows.insert(coll.to_string(), shadow_of(&local));
+                changed |= c.got > 0;
+                results.push((coll, local, c.got));
+            }
+            Err(e) => out["errors"][coll] = json!(e),
+        }
+    }
+    let res = core.store.update(|v| {
+        for (coll, local, got) in &results {
+            if *got > 0 {
+                apply_state(v, coll, local, &root);
+            }
+        }
+        if !v["dotosShadow"].is_object() {
+            v["dotosShadow"] = json!({});
+        }
+        for (k, s) in &shadows {
+            v["dotosShadow"][k.as_str()] = s.clone();
+        }
+        json!({ "settings": v["settings"], "playlists": v["playlists"], "progress": v["progress"] })
+    });
+    if let (true, Ok(state)) = (changed, res) {
+        let _ = app.emit("dotos-state", state);
+    }
+}
+
 fn run(app: &AppHandle) -> Res<Value> {
     let url = reachable(app, API_PORT, "/api").map_err(|_| "Cannot reach DotOS Server (Tailscale or home Wi-Fi).".to_string())?;
     let srv = Http::new(&url)?;
@@ -821,6 +1110,9 @@ fn run(app: &AppHandle) -> Res<Value> {
             Err(e) => out["errors"][coll] = json!(e),
         }
     }
+    let _ = save_mirror(&file, &m);
+    // Music favorites and playlists, where each video was left, shared settings
+    sync_state(app, &srv, &mut m, &mut out);
     save_mirror(&file, &m)?;
     if out["errors"].as_object().is_some_and(|e| !e.is_empty()) {
         out["ok"] = json!(false);
@@ -1114,6 +1406,82 @@ mod tests {
         // nothing more to send
         pull(&srv, &mut ma).unwrap();
         assert_eq!(items(&srv, &mut ma, "places", &mut a).unwrap().sent, 0);
+    }
+
+    /// One device's sync of the state collections, like `sync_state` but on a plain Value.
+    fn state_round(srv: &Fake, m: &mut Mirror, v: &mut Value, _at: u64) {
+        let now = now_ms();
+        pull(srv, m).unwrap();
+        let root = v["settings"]["rootPath"].as_str().unwrap().to_string();
+        let docs = state_docs(v, &root);
+        for coll in STATE_COLLECTIONS {
+            let empty = serde_json::Map::new();
+            let mut local = stamped(coll, docs.get(coll).unwrap_or(&empty), &v["dotosShadow"][coll], now);
+            let c = state_items(srv, m, coll, &mut local).unwrap();
+            if c.got > 0 {
+                apply_state(v, coll, &local, &root);
+            }
+            if !v["dotosShadow"].is_object() {
+                v["dotosShadow"] = json!({});
+            }
+            v["dotosShadow"][coll] = shadow_of(&local);
+        }
+    }
+
+    #[test]
+    fn paths_inside_the_library() {
+        assert_eq!(rel_path("/home/u/Music", "/home/u/Music/a/b.mp3"), "a/b.mp3");
+        assert_eq!(rel_path("C:\\Users\\u\\Music", "C:\\Users\\u\\Music\\a\\b.mp3"), "a/b.mp3");
+        assert_eq!(rel_path("/home/u/Music", "/mnt/x.mp3"), "/mnt/x.mp3");
+        assert_eq!(abs_path("/home/u/Music", "a/b.mp3"), "/home/u/Music/a/b.mp3");
+        assert_eq!(abs_path("C:\\Users\\u\\Music", "a/b.mp3"), "C:\\Users\\u\\Music\\a\\b.mp3");
+        assert_eq!(abs_path("/home/u/Music", "/mnt/x.mp3"), "/mnt/x.mp3");
+    }
+
+    #[test]
+    fn favorites_playlists_progress_settings_between_two_computers() {
+        let srv = Fake::default();
+        let (mut ma, mut mb) = (Mirror::default(), Mirror::default());
+        let mut a = json!({
+            "settings": { "rootPath": "/home/u/DotBase", "theme": "dark", "volume": 0.3,
+                "favorites": ["/home/u/DotBase/Music/joji/glimpse.mp3"] },
+            "playlists": [{ "id": "pl1", "name": "Gece", "tracks": ["/home/u/DotBase/Music/joji/glimpse.mp3"] }],
+            "progress": { "/home/u/DotBase/TV/film.mkv": { "t": 600.0, "d": 5400.0, "at": 1000 } }
+        });
+        let mut b = json!({
+            "settings": { "rootPath": "C:\\Users\\u\\DotBase", "theme": "light", "volume": 0.9, "favorites": [] },
+            "playlists": [], "progress": {}
+        });
+        state_round(&srv, &mut ma, &mut a, 2000);
+        state_round(&srv, &mut mb, &mut b, 2000);
+        // b got a's favorite, playlist and progress, in its own folder
+        assert_eq!(b["settings"]["favorites"], json!(["C:\\Users\\u\\DotBase\\Music\\joji\\glimpse.mp3"]));
+        assert_eq!(b["playlists"][0]["name"], "Gece");
+        assert_eq!(b["playlists"][0]["tracks"][0], "C:\\Users\\u\\DotBase\\Music\\joji\\glimpse.mp3");
+        assert_eq!(b["progress"]["C:\\Users\\u\\DotBase\\TV\\film.mkv"]["t"], 600.0);
+        // the first device's theme was there first; a device's volume never moves
+        assert_eq!(b["settings"]["theme"], "dark");
+        assert_eq!(b["settings"]["volume"], 0.9);
+
+        // b removes the favorite and renames the playlist; a goes on watching
+        b["settings"]["favorites"] = json!([]);
+        b["playlists"][0]["name"] = json!("Gece 2");
+        a["progress"]["/home/u/DotBase/TV/film.mkv"] = json!({ "t": 1200.0, "d": 5400.0, "at": 3000 });
+        a["settings"]["theme"] = json!("light");
+        state_round(&srv, &mut mb, &mut b, 3500);
+        state_round(&srv, &mut ma, &mut a, 4000);
+        state_round(&srv, &mut mb, &mut b, 4500);
+        assert_eq!(a["settings"]["favorites"], json!([]));
+        assert_eq!(a["playlists"][0]["name"], "Gece 2");
+        assert_eq!(a["playlists"][0]["tracks"][0], "/home/u/DotBase/Music/joji/glimpse.mp3");
+        assert_eq!(b["progress"]["C:\\Users\\u\\DotBase\\TV\\film.mkv"]["t"], 1200.0);
+        assert_eq!(b["settings"]["theme"], "light");
+
+        // nothing more to send either way
+        let before = *srv.seq.borrow();
+        state_round(&srv, &mut ma, &mut a, 5000);
+        state_round(&srv, &mut mb, &mut b, 5000);
+        assert_eq!(*srv.seq.borrow(), before);
     }
 
     #[test]
