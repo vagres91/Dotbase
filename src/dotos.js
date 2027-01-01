@@ -13,8 +13,8 @@ const DotOS = (() => {
     const on = s.dotosOn !== false;
     return `<div class="st-section">${icon('cloud')}DotOS Server</div>
       <div class="field" id="dosBox"><div class="st-row"><div><b>${T('Sync with DotOS Server', 'DotOS Server ile eşitle')}</b>
-        <span>${T('Edu YouTube lists, Link pages and IPTV lists are kept on the home server, so every DotBase has the same ones. Secret pages never go there.',
-                  'Edu YouTube listeleri, Link sayfaları ve IPTV listeleri evdeki sunucuda tutulur, böylece her DotBase\'de aynıları olur. Gizli sayfalar oraya hiç gitmez.')}</span></div>
+        <span>${T('Edu YouTube lists and flashcards, Link pages, IPTV lists, music favorites and playlists, where each film or episode was left, map pins, Wiki favorites and shared settings (theme, city, subtitles, equalizer…) are kept on the home server, so every DotBase has the same ones. Secret pages, folders and this device\'s volume never go there.',
+                  'Edu YouTube listeleri ve kartları, Link sayfaları, IPTV listeleri, müzik favorileri ve çalma listeleri, film ve bölümlerde kalınan yer, harita pinleri, Wiki favorileri ve ortak ayarlar (tema, şehir, altyazı, ekolayzer…) evdeki sunucuda tutulur, böylece her DotBase\'de aynıları olur. Gizli sayfalar, klasörler ve bu cihazın ses seviyesi oraya hiç gitmez.')}</span></div>
         <button class="switch ${on ? 'on' : ''}" id="dosOn" type="button"><i></i></button></div>
         <div id="dosMore" ${on ? '' : 'hidden'}>
           <div class="row" style="margin-top:10px"><input id="dosUrl" value="${esc(s.dotosUrl || '')}" placeholder="192.168.1.62:8080" autocomplete="off" spellcheck="false">
@@ -30,7 +30,10 @@ const DotOS = (() => {
     if (!last) return ['', T('Not synced yet in this window.', 'Bu pencerede henüz eşitlenmedi.')];
     const at = new Date(last.at).toLocaleTimeString(tr() ? 'tr-TR' : undefined, { hour: '2-digit', minute: '2-digit' });
     if (last.error) return ['warn', `${at} · ${last.error}`];
-    const parts = [part('YouTube', last.youtube), part('Link', last.link), part('IPTV', last.iptv)].filter(Boolean).join(' · ');
+    const sum = (...rs) => rs.filter(Boolean).reduce((a, r) => (a ? { in: a.in + r.in, out: a.out + r.out } : { ...r }), null);
+    const parts = [part('YouTube', last.youtube), part('Link', last.link), part('IPTV', last.iptv),
+      part(T('Music', 'Müzik'), sum(last.music_fav, last.music_playlist)), part(T('Watching', 'İzleme'), last.progress),
+      part(T('Map', 'Harita'), last.places), part('Wiki', sum(last.wiki_bookmarks, last.wiki_history)), part(T('Settings', 'Ayarlar'), last.settings)].filter(Boolean).join(' · ');
     const errs = Object.entries(last.errors || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
     return [errs ? 'warn' : 'ok', `${T('Synced', 'Eşitlendi')} ${at}${parts ? ' · ' + parts : ''}${errs ? ' · ' + errs : ''}`];
   }
@@ -68,6 +71,19 @@ const DotOS = (() => {
       if (typeof IptvView === 'undefined' || !IptvView.reload) return;
       await IptvView.reload();
       if (S.view === 'tv' || S.view === 'home' || S.view === 'iptv') render();
+    });
+    // Music favorites, playlists, where each video was left and shared settings came in.
+    window.dotbase.onEvent('dotos-state', (d) => {
+      if (!d || typeof S === 'undefined') return;
+      const theme = S.settings.theme;
+      if (d.settings) Object.assign(S.settings, d.settings);
+      if (Array.isArray(d.playlists)) S.playlists = d.playlists;
+      if (d.progress && typeof d.progress === 'object') S.progress = d.progress;
+      if (S.settings.theme !== theme && typeof applyTheme === 'function') applyTheme(S.settings.theme);
+      if (S.view === 'settings') return;   // don't pull the form out from under the person
+      const main = document.querySelector('#main'), st = main ? main.scrollTop : 0;
+      if (S.view !== 'home' && !S.detail) render(); else if (typeof renderSidebar === 'function') renderSidebar();
+      if (main) main.scrollTop = st;
     });
   }
 
