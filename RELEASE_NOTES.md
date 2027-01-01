@@ -1,3 +1,9 @@
+## DotBase 5.0.1
+
+**Wiki fixes**
+- **PDF books open:** PDFs in the library (zimgit knots, water, food, medicine and others) now open inside DotBase, with zoom, dark page, favorite and share. Back returns to the book page.
+- **Search finds more:** search now also matches page titles (fast, and it works in books without a full-text index), tries the older kiwix-serve search too, waits longer for the phone and says so when the library does not answer instead of "Nothing found".
+
 ## DotBase 5.0.0
 
 **Map pins and Wiki favorites on every device**

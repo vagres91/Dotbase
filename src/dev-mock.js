@@ -153,8 +153,8 @@
         dotosItems: async (c) => items[c].slice(), dotosPut: async (c, id, d) => { items[c] = items[c].filter((x) => x.id !== id).concat({ ...d, id, at: Date.now() }); }, dotosRemove: async (c, id) => { items[c] = items[c].filter((x) => x.id !== id); },
         mapUrl: (n) => `${location.origin}/__maps/${n}`, mapInfo: async () => ({ online: true, remote: [{ name: 'turkey.pmtiles', size: 1.42e9, date: '2026-12-31' }], local: null }),
         mapDownload: async () => {}, mapCancel: async () => {}, mapDelete: async () => {},
-        wikiProbe: async () => 'http://100.103.159.88:8081', wikiUrl: () => `${location.origin}/__wiki/article.html`,
-        wikiGet: async (p) => (p.startsWith('/catalog') ? catalog : search(decodeURIComponent(/books\.name=([^&]+)/.exec(p)[1]), decodeURIComponent(/pattern=([^&]+)/.exec(p)[1]))),
+        wikiProbe: async () => 'http://100.103.159.88:8081', wikiUrl: (p) => `${location.origin}/__wiki/${/\.pdf/i.test(p || '') ? 'knots.pdf' : 'article.html'}`,
+        wikiGet: async (p) => { if (p.startsWith('/catalog')) return catalog; const book = decodeURIComponent(/(?:books\.name|content)=([^&]+)/.exec(p)[1]); if (p.startsWith('/suggest')) { const q = decodeURIComponent(/term=([^&]+)/.exec(p)[1]); return JSON.stringify(book.startsWith('zimgit') ? [{ value: 'Encyclopedia of Knots', label: 'Encyclopedia of <b>Knots</b>', kind: 'path', path: 'files/encyclopedia-of-knots.pdf' }, { value: q, kind: 'pattern' }] : []); } return search(book, decodeURIComponent(/pattern=([^&]+)/.exec(p)[1])); },
       };
     })(),
     dotosCheck: async (u) => ({ url: u }), dotosSyncNow: async () => ({ ok: true, at: Date.now(), youtube: { in: 0, out: 0 }, link: { in: 1, out: 0 }, iptv: { in: 0, out: 0 }, errors: {} }),
