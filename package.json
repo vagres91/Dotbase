@@ -13,12 +13,15 @@
     "@tauri-apps/cli": "^2.0.0"
   },
   "dependencies": {
+    "@protomaps/basemaps": "^5.7.2",
     "astronomy-engine": "^2.1.19",
     "hls.js": "^1.7.4",
     "leaflet": "^1.9.4",
     "mammoth": "^1.13.1",
+    "maplibre-gl": "^5.24.2",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^3.11.174",
+    "pmtiles": "^4.5.0",
     "satellite.js": "^5.0.0",
     "xlsx": "^0.18.5"
   }

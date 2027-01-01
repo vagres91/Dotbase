@@ -21,6 +21,12 @@ const libs = [
   ['pdfjs-dist', ['build/pdf.worker.min.js', 'build/pdf.worker.js'], 'pdf.worker.js'],
   ['mammoth', ['mammoth.browser.min.js', 'mammoth.browser.js'], 'mammoth.js'],
   ['xlsx', ['dist/xlsx.full.min.js'], 'xlsx.js'],
+  // DB Map: MapLibre (the CSP build: its worker is a file, not a blob), PMTiles, Protomaps style.
+  ['maplibre-gl', ['dist/maplibre-gl-csp.js'], 'maplibre-gl.js'],
+  ['maplibre-gl', ['dist/maplibre-gl-csp-worker.js'], 'maplibre-gl-worker.js'],
+  ['maplibre-gl', ['dist/maplibre-gl.css'], 'maplibre-gl.css'],
+  ['pmtiles', ['dist/pmtiles.js'], 'pmtiles.js'],
+  ['@protomaps/basemaps', ['dist/basemaps.js'], 'basemaps.js'],
 ];
 let missing = false;
 for (const [pkg, files, target] of libs) {

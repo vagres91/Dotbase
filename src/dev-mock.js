@@ -140,6 +140,23 @@
     confirm: async () => true,
     createShortcuts: async () => '~/.local/share/applications',
     dotosStatus: async () => ({ on: true, url: 'http://192.168.1.62:8080', running: false, last: { ok: true, at: Date.now(), youtube: { in: 2, out: 1 }, link: { in: 0, out: 3 }, iptv: { in: 1, out: 0 }, errors: {} } }),
+    // DB Map / DB Wiki preview: /__maps/ and /__wiki/ are served by the preview server.
+    ...(() => {
+      const items = { places: [{ id: 'p1', type: 'pin', name: 'Piazza del Duomo', lat: 43.7731, lon: 11.2560, at: Date.now() - 864e5 }], wiki_bookmarks: [], wiki_history: [] };
+      const books = [['wikipedia_en_top', 'Wikipedia (best 1M, intros)', 'The best million English Wikipedia articles, intro sections', 1000000, 9.8e9],
+        ['ifixit_en_all', 'iFixit', 'Repair guides for every thing', 85000, 3.1e9], ['electronics.stackexchange.com_en_all', 'Electronics Stack Exchange', 'Questions and answers for electronics engineers', 140000, 3.9e9],
+        ['outdoors.stackexchange.com_en_all', 'Outdoors Stack Exchange', 'Questions and answers on hiking, camping and survival', 9000, 1.6e8], ['energypedia_en_all', 'Energypedia', 'Solar and renewable energy for development', 6200, 7.9e8],
+        ['mdwiki_en_all', 'MDWiki', 'Medical articles for everyone', 30000, 2.2e9], ['zimgit-post-disaster_en', 'Post-disaster', 'Water, food, shelter and first aid after a disaster', 1100, 6.1e8], ['lowtechmagazine_en_all', 'Low-Tech Magazine', 'Doubts on progress and technology', 700, 5.3e8]];
+      const catalog = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">${books.map(([n, t, d, a, l]) => `<entry><title>${t}</title><name>${n}</name><summary>${d}</summary><language>eng</language><articleCount>${a}</articleCount><link type="text/html" href="/content/${n}"/><link rel="http://opds-spec.org/acquisition/open-access" type="application/x-zim" length="${l}" href="/x"/></entry>`).join('')}</feed>`;
+      const search = (book, q) => book.startsWith('wikipedia') || book.startsWith('outdoors') || book.startsWith('zimgit') ? `<div class="results"><ul>${[1, 2, 3].map((i) => `<li><a href="/content/${book}/A/${q}_${i}">${q[0].toUpperCase() + q.slice(1)} ${['purification', 'filter', 'in the wild'][i - 1]}</a><cite>How to make ${q} safe to drink: boiling, filters, chlorine and sunlight (SODIS)…</cite></li>`).join('')}</ul></div>` : '<div class="results"></div>';
+      return {
+        dotosItems: async (c) => items[c].slice(), dotosPut: async (c, id, d) => { items[c] = items[c].filter((x) => x.id !== id).concat({ ...d, id, at: Date.now() }); }, dotosRemove: async (c, id) => { items[c] = items[c].filter((x) => x.id !== id); },
+        mapUrl: (n) => `${location.origin}/__maps/${n}`, mapInfo: async () => ({ online: true, remote: [{ name: 'turkey.pmtiles', size: 1.42e9, date: '2026-12-31' }], local: null }),
+        mapDownload: async () => {}, mapCancel: async () => {}, mapDelete: async () => {},
+        wikiProbe: async () => 'http://100.103.159.88:8081', wikiUrl: () => `${location.origin}/__wiki/article.html`,
+        wikiGet: async (p) => (p.startsWith('/catalog') ? catalog : search(decodeURIComponent(/books\.name=([^&]+)/.exec(p)[1]), decodeURIComponent(/pattern=([^&]+)/.exec(p)[1]))),
+      };
+    })(),
     dotosCheck: async (u) => ({ url: u }), dotosSyncNow: async () => ({ ok: true, at: Date.now(), youtube: { in: 0, out: 0 }, link: { in: 1, out: 0 }, iptv: { in: 0, out: 0 }, errors: {} }),
     saveSettings: async (s) => Object.assign(settings, s), chooseRoot: async () => null,
     openFolder: async () => {}, showInFolder: async () => {}, openExternal: async () => {},

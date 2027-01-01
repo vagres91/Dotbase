@@ -42,6 +42,11 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const DEFAULT_URL: &str = "http://192.168.1.62:8080";
+/// The same phone over Tailscale (tried first, so it works away from home too).
+pub const DEFAULT_TAILSCALE: &str = "100.103.159.88";
+/// DotOS Server's ports: the API and maps, and the Wiki library (kiwix-serve).
+pub const API_PORT: u16 = 8080;
+pub const WIKI_PORT: u16 = 8081;
 /// How often a window syncs on its own.
 const EVERY: Duration = Duration::from_secs(90);
 /// Another window's lease older than this is taken over.
@@ -431,6 +436,182 @@ pub fn iptv(srv: &dyn Server, m: &mut Mirror, tv: &crate::iptv::Iptv) -> Res<Cou
     Ok(c)
 }
 
+
+/* ---------- Small synced collections ----------
+ * Map pins (`places`), Wiki bookmarks (`wiki_bookmarks`) and Wiki history (`wiki_history`)
+ * are kept in the app state as { id: { data, at, deleted } } and synced one document at a
+ * time: the newest change wins (`at`, milliseconds, also written into the server's copy). */
+
+pub const ITEM_COLLECTIONS: [&str; 3] = ["places", "wiki_bookmarks", "wiki_history"];
+/// History keeps this many pages; older ones are removed everywhere.
+const KEEP_HISTORY: usize = 500;
+
+fn stamp(d: &Doc) -> u64 {
+    if d.deleted {
+        d.updated_at
+    } else {
+        d.data["at"].as_u64().unwrap_or(d.updated_at)
+    }
+}
+
+/// `local` is { id: { data, at, deleted } }; it is brought up to date and the server too.
+pub fn items(srv: &dyn Server, m: &mut Mirror, coll: &str, local: &mut serde_json::Map<String, Value>) -> Res<Counts> {
+    let mut c = Counts { got: 0, sent: 0 };
+    let theirs: Vec<(String, Doc)> = m.each(coll).map(|(id, d)| (id.to_string(), d.clone())).collect();
+    for (id, d) in &theirs {
+        let at = stamp(d);
+        let mine = local.get(id).and_then(|l| l["at"].as_u64());
+        if mine.map_or(true, |mine| at > mine) {
+            if !d.deleted || mine.is_some() {
+                local.insert(id.clone(), json!({ "data": if d.deleted { Value::Null } else { d.data.clone() }, "at": at, "deleted": d.deleted }));
+                c.got += 1;
+            }
+        }
+    }
+    for (id, l) in local.iter() {
+        let at = l["at"].as_u64().unwrap_or(0);
+        let srv_doc = m.get(coll, id).cloned();
+        if srv_doc.as_ref().is_some_and(|d| stamp(d) >= at) {
+            continue;
+        }
+        if l["deleted"] == true {
+            if srv_doc.is_some_and(|d| !d.deleted) {
+                srv.delete(coll, id)?;
+                m.removed(coll, id);
+                c.sent += 1;
+            }
+        } else if l["data"].is_object() {
+            let mut data = l["data"].clone();
+            data["at"] = json!(at);
+            let a = srv.put(coll, id, &data)?;
+            m.wrote(coll, id, Some(&data), &a);
+            c.sent += 1;
+        }
+    }
+    Ok(c)
+}
+
+/// Keeps the newest `KEEP_HISTORY` history pages; the rest become removals (synced as deletes).
+fn trim_history(local: &mut serde_json::Map<String, Value>) {
+    let mut alive: Vec<(String, u64)> =
+        local.iter().filter(|(_, l)| l["deleted"] != true).map(|(k, l)| (k.clone(), l["at"].as_u64().unwrap_or(0))).collect();
+    if alive.len() <= KEEP_HISTORY {
+        return;
+    }
+    alive.sort_by(|a, b| b.1.cmp(&a.1));
+    let now = now_ms();
+    for (id, _) in alive.into_iter().skip(KEEP_HISTORY) {
+        local.insert(id, json!({ "data": null, "at": now, "deleted": true }));
+    }
+}
+
+fn local_items(app: &AppHandle, coll: &str) -> serde_json::Map<String, Value> {
+    app.state::<Core>()
+        .store
+        .public_state()
+        .ok()
+        .and_then(|st| st["dotosItems"][coll].as_object().cloned())
+        .unwrap_or_default()
+}
+
+/// Saves `local`, keeping any entry that changed meanwhile (newer `at`).
+fn save_items(app: &AppHandle, coll: &str, local: serde_json::Map<String, Value>) -> Res<()> {
+    app.state::<Core>().store.update(|v| {
+        if !v["dotosItems"].is_object() {
+            v["dotosItems"] = json!({});
+        }
+        if !v["dotosItems"][coll].is_object() {
+            v["dotosItems"][coll] = json!({});
+        }
+        let cur = v["dotosItems"][coll].as_object_mut().unwrap();
+        for (id, l) in local {
+            let newer_here = cur.get(&id).and_then(|c| c["at"].as_u64()).is_some_and(|at| at > l["at"].as_u64().unwrap_or(0));
+            if !newer_here {
+                cur.insert(id, l);
+            }
+        }
+    })
+}
+
+fn sync_soon(app: &AppHandle) {
+    if !matches!(settings(app), Ok((true, _))) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(800));
+        once(&app);
+    });
+}
+
+fn check_coll(coll: &str) -> Res<()> {
+    if ITEM_COLLECTIONS.contains(&coll) {
+        Ok(())
+    } else {
+        Err("Unknown collection".into())
+    }
+}
+
+fn check_id(id: &str) -> Res<()> {
+    if !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        Ok(())
+    } else {
+        Err("Invalid id".into())
+    }
+}
+
+/// Pins, bookmarks or history, newest first: [{ id, at, ...data }].
+#[tauri::command]
+pub fn dotos_items(app: AppHandle, coll: String) -> Res<Vec<Value>> {
+    check_coll(&coll)?;
+    let mut out: Vec<Value> = local_items(&app, &coll)
+        .into_iter()
+        .filter(|(_, l)| l["deleted"] != true && l["data"].is_object())
+        .map(|(id, l)| {
+            let mut d = l["data"].clone();
+            d["id"] = json!(id);
+            d["at"] = l["at"].clone();
+            d
+        })
+        .collect();
+    out.sort_by(|a, b| b["at"].as_u64().cmp(&a["at"].as_u64()));
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn dotos_put(app: AppHandle, coll: String, id: String, data: Value) -> Res<()> {
+    check_coll(&coll)?;
+    check_id(&id)?;
+    if !data.is_object() || data.to_string().len() > 256 * 1024 {
+        return Err("Invalid item".into());
+    }
+    let mut data = data;
+    if let Some(o) = data.as_object_mut() {
+        o.remove("id");
+    }
+    let mut local = serde_json::Map::new();
+    local.insert(id, json!({ "data": data, "at": now_ms(), "deleted": false }));
+    save_items(&app, &coll, local)?;
+    if coll == "wiki_history" {
+        let mut all = local_items(&app, &coll);
+        trim_history(&mut all);
+        save_items(&app, &coll, all)?;
+    }
+    sync_soon(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dotos_remove(app: AppHandle, coll: String, id: String) -> Res<()> {
+    check_coll(&coll)?;
+    check_id(&id)?;
+    let mut local = serde_json::Map::new();
+    local.insert(id, json!({ "data": null, "at": now_ms(), "deleted": true }));
+    save_items(&app, &coll, local)?;
+    sync_soon(&app);
+    Ok(())
+}
+
 /* ---------- Running it ---------- */
 
 fn data_dir(app: &AppHandle) -> Res<PathBuf> {
@@ -439,13 +620,12 @@ fn data_dir(app: &AppHandle) -> Res<PathBuf> {
     Ok(d)
 }
 
+/// The same server answers at home and over Tailscale, so the mirror is kept when the address
+/// changes; a server that was set up again is noticed by its lower `seq` (see `pull`).
 fn load_mirror(file: &PathBuf, url: &str) -> Mirror {
-    let m: Mirror = fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    if m.url == url {
-        m
-    } else {
-        Mirror { url: url.to_string(), ..Default::default() }
-    }
+    let mut m: Mirror = fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    m.url = url.to_string();
+    m
 }
 
 fn save_mirror(file: &PathBuf, m: &Mirror) -> Res<()> {
@@ -472,9 +652,70 @@ fn settings(app: &AppHandle) -> Res<(bool, String)> {
     Ok((on, url))
 }
 
+/// "http://host:8080" → "http://host:<port>".
+pub fn with_port(base: &str, port: u16) -> String {
+    let (scheme, host) = base.split_once("://").unwrap_or(("http", base));
+    let host = match host.rsplit_once(':') {
+        Some((h, p)) if p.chars().all(|c| c.is_ascii_digit()) && !h.is_empty() => h,
+        _ => host,
+    };
+    format!("{scheme}://{host}:{port}")
+}
+
+/// Where to look for the phone, best first: the Tailscale address, then the home one.
+pub fn candidates(app: &AppHandle, port: u16) -> Vec<String> {
+    let Ok(st) = app.state::<Core>().store.public_state() else { return vec![with_port(DEFAULT_URL, port)] };
+    let s = &st["settings"];
+    let ts = s["dotosTailscale"].as_str().unwrap_or(DEFAULT_TAILSCALE).trim().to_string();
+    let home = s["dotosUrl"].as_str().filter(|u| !u.trim().is_empty()).unwrap_or(DEFAULT_URL).to_string();
+    let mut out = Vec::new();
+    for a in [ts, home] {
+        if let Ok(n) = normalize(&a) {
+            let u = with_port(&n, port);
+            if !out.contains(&u) {
+                out.push(u);
+            }
+        }
+    }
+    out
+}
+
+/// The address that answered last, per port (the local server's /maps and /wiki use it).
+static ACTIVE: Mutex<Vec<(u16, String, u64)>> = Mutex::new(Vec::new());
+
+pub fn active(port: u16) -> Option<String> {
+    ACTIVE.lock().ok()?.iter().find(|(p, _, _)| *p == port).map(|(_, u, _)| u.clone())
+}
+
+fn set_active(port: u16, url: &str) {
+    if let Ok(mut a) = ACTIVE.lock() {
+        a.retain(|(p, _, _)| *p != port);
+        a.push((port, url.to_string(), now_ms()));
+    }
+}
+
+/// The first address that answers `probe` (a path such as "/api"), tried in `candidates` order.
+/// The last good one is reused for a minute without asking again.
+pub fn reachable(app: &AppHandle, port: u16, probe: &str) -> Res<String> {
+    if let Ok(a) = ACTIVE.lock() {
+        if let Some((_, u, at)) = a.iter().find(|(p, _, _)| *p == port) {
+            if now_ms().saturating_sub(*at) < 60_000 {
+                return Ok(u.clone());
+            }
+        }
+    }
+    let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_millis(2500)).timeout(Duration::from_secs(6)).build();
+    for base in candidates(app, port) {
+        if agent.get(&format!("{base}{probe}")).call().is_ok() {
+            set_active(port, &base);
+            return Ok(base);
+        }
+    }
+    Err("unreachable".into())
+}
+
 fn run(app: &AppHandle) -> Res<Value> {
-    let (_, url) = settings(app)?;
-    let url = normalize(&url)?;
+    let url = reachable(app, API_PORT, "/api").map_err(|_| "Cannot reach DotOS Server (Tailscale or home Wi-Fi).".to_string())?;
     let srv = Http::new(&url)?;
     let file = data_dir(app)?.join("dotos.json");
     let mut m = load_mirror(&file, &url);
@@ -525,6 +766,21 @@ fn run(app: &AppHandle) -> Res<Value> {
         }
         Err(e) => out["errors"]["iptv"] = json!(e),
     }
+    let _ = save_mirror(&file, &m);
+    // Map pins, Wiki bookmarks and history
+    for coll in ITEM_COLLECTIONS {
+        let mut local = local_items(app, coll);
+        match items(&srv, &mut m, coll, &mut local) {
+            Ok(c) => {
+                if c.got > 0 {
+                    save_items(app, coll, local)?;
+                    let _ = app.emit("dotos-items", json!({ "coll": coll }));
+                }
+                out[coll] = json!({ "in": c.got, "out": c.sent });
+            }
+            Err(e) => out["errors"][coll] = json!(e),
+        }
+    }
     save_mirror(&file, &m)?;
     if out["errors"].as_object().is_some_and(|e| !e.is_empty()) {
         out["ok"] = json!(false);
@@ -568,13 +824,16 @@ pub fn start(app: AppHandle) {
 pub fn dotos_status(app: AppHandle) -> Res<Value> {
     let (on, url) = settings(&app)?;
     let last = LAST.lock().ok().and_then(|l| l.clone()).unwrap_or(Value::Null);
-    Ok(json!({ "on": on, "url": url, "default": DEFAULT_URL, "running": RUNNING.load(Ordering::SeqCst), "last": last }))
+    Ok(json!({ "on": on, "url": url, "default": DEFAULT_URL, "tailscale": DEFAULT_TAILSCALE, "running": RUNNING.load(Ordering::SeqCst), "last": last }))
 }
 
 /// "Sync now" in Settings: also checks a new address before it is saved.
 #[tauri::command]
 pub async fn dotos_sync_now(app: AppHandle) -> Res<Value> {
     tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(mut a) = ACTIVE.lock() {
+            a.clear(); // the address may have just changed in Settings
+        }
         if let Ok(dir) = data_dir(&app) {
             let _ = write_atomic(&dir.join("dotos.lease"), json!({ "pid": std::process::id(), "at": now_ms() }).to_string().as_bytes());
         }
@@ -789,5 +1048,37 @@ mod tests {
         pull(&srv, &mut mp).unwrap();
         let c = iptv(&srv, &mut mp, &pc).unwrap();
         assert_eq!((c.got, c.sent), (0, 0));
+    }
+
+    #[test]
+    fn pins_newest_change_wins() {
+        let srv = Fake::default();
+        let (mut ma, mut mb) = (Mirror::default(), Mirror::default());
+        let mut a = serde_json::Map::new();
+        a.insert("p1".into(), json!({ "data": { "name": "Uludağ", "lat": 40.1, "lon": 29.2 }, "at": 100, "deleted": false }));
+        pull(&srv, &mut ma).unwrap();
+        assert_eq!(items(&srv, &mut ma, "places", &mut a).unwrap().sent, 1);
+        let mut b = serde_json::Map::new();
+        pull(&srv, &mut mb).unwrap();
+        assert_eq!(items(&srv, &mut mb, "places", &mut b).unwrap().got, 1);
+        assert_eq!(b["p1"]["data"]["name"], "Uludağ");
+        // b renames it later, a deletes it earlier: the rename wins
+        b.insert("p1".into(), json!({ "data": { "name": "Zirve", "lat": 40.1, "lon": 29.2 }, "at": 300, "deleted": false }));
+        a.insert("p1".into(), json!({ "data": null, "at": 200, "deleted": true }));
+        pull(&srv, &mut mb).unwrap();
+        items(&srv, &mut mb, "places", &mut b).unwrap();
+        pull(&srv, &mut ma).unwrap();
+        items(&srv, &mut ma, "places", &mut a).unwrap();
+        assert_eq!(a["p1"]["data"]["name"], "Zirve");
+        assert_eq!(a["p1"]["deleted"], false);
+        // nothing more to send
+        pull(&srv, &mut ma).unwrap();
+        assert_eq!(items(&srv, &mut ma, "places", &mut a).unwrap().sent, 0);
+    }
+
+    #[test]
+    fn ports() {
+        assert_eq!(with_port("http://192.168.1.62:8080", 8081), "http://192.168.1.62:8081");
+        assert_eq!(with_port("http://100.103.159.88:8080", 8080), "http://100.103.159.88:8080");
     }
 }

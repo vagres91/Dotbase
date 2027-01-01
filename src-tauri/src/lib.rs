@@ -6,6 +6,7 @@ mod ffmpeg;
 mod iptv;
 mod lan;
 mod link;
+mod maps;
 #[cfg(desktop)]
 mod nowplaying;
 #[cfg(mobile)]
@@ -104,7 +105,7 @@ fn linux_window_setup() {
 }
 
 /// `dotbase --app music` (or `DOTBASE_APP=music`) opens only that part of DotBase.
-/// Valid: music, tv, edu, media, star, link, store, pdev (and iptv from older launchers: TV on its IPTV tab). Anything else opens the whole of DotBase.
+/// Valid: music, tv, edu, media, star, link, store, pdev, map, wiki (and iptv from older launchers: TV on its IPTV tab). Anything else opens the whole of DotBase.
 fn requested_mode() -> &'static str {
     let mut args = std::env::args().skip(1);
     let mut asked: Option<String> = None;
@@ -126,6 +127,8 @@ fn requested_mode() -> &'static str {
         "iptv" => "iptv",
         "store" => "store",
         "pdev" => "pdev",
+        "map" => "map",
+        "wiki" => "wiki",
         // `dotbase report.pdf` (no --app): open the file in Pdev.
         "" if !pdev::startup_files().is_empty() => "pdev",
         _ => "all",
@@ -143,6 +146,8 @@ fn window_title(mode: &str) -> &'static str {
         "iptv" => "DotBase TV",
         "store" => "DotBase Store",
         "pdev" => "DotBase Pdev",
+        "map" => "DotBase Map",
+        "wiki" => "DotBase Wiki",
         _ => "DotBase",
     }
 }
@@ -231,6 +236,7 @@ pub fn run() {
             use_root(app.handle())?;
             pc::load(app.handle());
             dotos::start(app.handle().clone());
+            maps::init(app.path().app_data_dir()?.join("maps"));
             tray::setup(app.handle());
             commands::lan_autostart(app.handle());
             Ok(())
@@ -300,6 +306,15 @@ pub fn run() {
             dotos::dotos_status,
             dotos::dotos_sync_now,
             dotos::dotos_check,
+            dotos::dotos_items,
+            dotos::dotos_put,
+            dotos::dotos_remove,
+            maps::map_info,
+            maps::map_download,
+            maps::map_cancel,
+            maps::map_delete,
+            maps::wiki_probe,
+            maps::wiki_get,
             link::link_library,
             link::link_save,
             link::link_refresh,
