@@ -205,6 +205,11 @@ pub fn run() {
             let os = std::env::consts::OS;
             let opened = serde_json::json!({ "app": "dotbase", "version": env!("CARGO_PKG_VERSION"), "os": os });
             home_hub.send("app.open", opened);
+            // "Hey Dot" on the hub: music commands reach the UI as `hub-cmd`.
+            let cmd_app = app.handle().clone();
+            home_hub.listen_commands(move |c| {
+                let _ = cmd_app.emit("hub-cmd", c);
+            });
             app.manage(home_hub);
             app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
             app.manage(iptv::Iptv::new(app.path().app_data_dir()?.join("iptv")));

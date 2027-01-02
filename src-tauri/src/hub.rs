@@ -10,6 +10,9 @@
 //!
 //! Each event names the app (`dotbase`) and who was using it (the DotBase profile name);
 //! the hub adds which device sent it from the pairing.
+//!
+//! The other way round, "Hey Dot" on the hub puts `cmd.music.*` events in the log; a second
+//! thread long-polls for them and the UI plays, pauses, skips or changes the volume.
 
 use crate::util::{err, now_ms, write_atomic, Res};
 use serde::{Deserialize, Serialize};
@@ -162,6 +165,42 @@ impl Hub {
         {
             let _ = done.recv_timeout(limit);
         }
+    }
+
+    /// "Hey Dot" on the hub writes `cmd.*` events (cmd.music.play, .pause, .next, .previous,
+    /// .volume) into the log. This thread waits for new ones (long-poll) and hands those meant
+    /// for this computer (`data.to` empty or its device name) to `on_cmd` as {kind, data}.
+    /// Commands from before the app started, or older than a minute, are skipped.
+    pub fn listen_commands(&self, on_cmd: impl Fn(Value) + Send + 'static) {
+        let link = Arc::clone(&self.link);
+        let _ = thread::Builder::new().name("dotbase-hub-cmd".into()).spawn(move || {
+            let mut since: Option<u64> = None;
+            let mut token = String::new();
+            loop {
+                let l = link.lock().map(|l| l.clone()).unwrap_or_default();
+                if l.token.is_empty() {
+                    since = None;
+                    thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+                if l.token != token {
+                    token = l.token.clone();
+                    since = None;
+                }
+                match wait_commands(&l, since) {
+                    Ok((events, last)) => {
+                        if since.is_some() {
+                            for ev in events.into_iter().filter(|ev| command_for(ev, &l.device, now_ms())) {
+                                on_cmd(json!({ "kind": ev["kind"], "data": ev["data"] }));
+                            }
+                        }
+                        since = Some(last);
+                    }
+                    Err(401) => thread::sleep(Duration::from_secs(60)),
+                    Err(_) => thread::sleep(Duration::from_secs(10)),
+                }
+            }
+        });
     }
 
     pub fn info(&self) -> Value {
@@ -498,6 +537,37 @@ impl Worker {
     }
 }
 
+/// One long-poll for commands. With no `since` yet, only learns where the log ends.
+/// Returns the events and the id to ask from next time; Err carries the HTTP status (0: no answer).
+fn wait_commands(link: &Link, since: Option<u64>) -> Result<(Vec<Value>, u64), u16> {
+    let url = match since {
+        None => format!("{}/api/events?order=newest&limit=1", link.addr),
+        Some(n) => format!("{}/api/events?kind=cmd.&since={n}&wait=25", link.addr),
+    };
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(3))
+        .timeout(Duration::from_secs(35))
+        .build();
+    let resp = agent.get(&url).set("Authorization", &format!("Bearer {}", link.token)).call();
+    let body: Value = match resp {
+        Ok(r) => serde_json::from_str(&r.into_string().map_err(|_| 0u16)?).map_err(|_| 0u16)?,
+        Err(ureq::Error::Status(code, _)) => return Err(code),
+        Err(_) => return Err(0),
+    };
+    let last = body["last"].as_u64().ok_or(0u16)?;
+    let events = body["events"].as_array().cloned().unwrap_or_default();
+    Ok((events, last))
+}
+
+/// A command this computer should carry out: a cmd.* event, addressed to anyone or to this
+/// device, said within the last minute (by the hub's clock against ours, with some slack).
+fn command_for(ev: &Value, device: &str, now: u64) -> bool {
+    let kind = ev["kind"].as_str().unwrap_or("");
+    let to = ev["data"]["to"].as_str().unwrap_or("");
+    let ts = ev["ts"].as_u64().unwrap_or(0);
+    kind.starts_with("cmd.") && (to.is_empty() || to.eq_ignore_ascii_case(device)) && now.abs_diff(ts) < 60_000
+}
+
 fn post(link: &Link, path: &str, body: &Value) -> Sent {
     let resp = agent()
         .post(&format!("{}{path}", link.addr))
@@ -517,6 +587,17 @@ fn post(link: &Link, path: &str, body: &Value) -> Sent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_fresh_commands_for_this_computer_run() {
+        let now = 1_767_348_000_000u64;
+        let ev = |kind: &str, to: &str, ts: u64| json!({ "kind": kind, "ts": ts, "data": { "to": to } });
+        assert!(command_for(&ev("cmd.music.play", "", now - 2000), "tengri", now));
+        assert!(command_for(&ev("cmd.music.next", "Tengri", now), "tengri", now));
+        assert!(!command_for(&ev("cmd.music.next", "living-room-tv", now), "tengri", now));
+        assert!(!command_for(&ev("media.play", "", now), "tengri", now));
+        assert!(!command_for(&ev("cmd.music.play", "", now - 120_000), "tengri", now));
+    }
 
     #[test]
     fn addresses_get_the_hub_port() {

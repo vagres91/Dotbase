@@ -84,6 +84,7 @@ async function init() {
   initPlayer();
   api.onTranscodeProgress((d) => { const f = convListeners.get(d.path); if (f) f(d); });
   api.onMediaKey(mediaKey);
+  if (api.onHubCmd) api.onHubCmd(hubCmd);
   if (api.onRemotePlay) api.onRemotePlay(remotePlay);
   if (api.onPhoneState) api.onPhoneState(onPhoneState);
   if (api.onTvState) api.onTvState(onTvState);
@@ -571,6 +572,43 @@ async function remotePlay(d, tries = 0) {
   const pos = +d.position || 0;
   if (pos > 1) { const a = audio(); a.addEventListener('loadedmetadata', () => { try { a.currentTime = pos; } catch (e) {} }, { once: true }); }
   toast('music', 'Playing from iPhone', list[0].title || list[0].name);
+}
+// "Hey Dot" on the home hub (the A12): cmd.music.play {query?}, .pause, .next, .previous, .volume {delta}
+const hubFold = (s) => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function hubFind(query) {
+  const words = hubFold(query).split(' ').filter(Boolean);
+  if (!words.length) return [];
+  const hits = (S.lib.music || []).filter(t => {
+    const hay = ' ' + hubFold([t.title || t.name, t.artist, t.album].join(' ')) + ' ';
+    return words.every(w => hay.includes(w));
+  });
+  const q = hubFold(query);
+  // The artist or title said in full first.
+  return hits.sort((a, b) => (hubFold(b.artist) === q || hubFold(b.title) === q) - (hubFold(a.artist) === q || hubFold(a.title) === q));
+}
+function hubCmd(c) {
+  const kind = c && c.kind, d = (c && c.data) || {};
+  if (kind === 'cmd.music.play') {
+    if (d.query) {
+      const list = hubFind(d.query);
+      if (list.length) { playQueue(list, 0); toast('music', 'Hey Dot', `${list[0].title || list[0].name} · ${list.length} song${list.length > 1 ? 's' : ''}`); }
+      else toast('music', 'Hey Dot', `Nothing found for “${d.query}”`);
+      return;
+    }
+    if (P.queue.length) { npCommand('play'); return; }
+    const all = (favTracks().length ? favTracks() : (S.lib.music || [])).slice();
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    if (all.length) playQueue(all, 0);
+    return;
+  }
+  if (kind === 'cmd.music.pause') npCommand('pause');
+  else if (kind === 'cmd.music.next') npCommand('next');
+  else if (kind === 'cmd.music.previous') npCommand('prev');
+  else if (kind === 'cmd.music.volume') {
+    const v = Math.max(0, Math.min(1, userVol() + (+d.delta || 0) / 100));
+    setUserVolume(v); api.saveSettings({ volume: v }); renderPlayer();
+    toast('music', 'Hey Dot', `Volume ${Math.round(v * 100)}%`);
+  }
 }
 function mediaKey(k) {
   const n = Date.now(); if (!String(k).startsWith('seek:') && n - lastMK < 250) return; lastMK = n;
