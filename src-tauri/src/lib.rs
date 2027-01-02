@@ -3,6 +3,7 @@ mod commands;
 mod dotos;
 mod lyrics_online;
 mod ffmpeg;
+mod hub;
 mod iptv;
 mod lan;
 mod link;
@@ -196,6 +197,15 @@ pub fn run() {
             app.manage(core);
             app.manage(voice::Mic::default());
             app.manage(lan::Lan::default());
+            // DotHub (Settings → Home hub): the home hub's event log, off until it is paired.
+            let profile_of = app.handle().clone();
+            let home_hub = hub::Hub::start(app.path().app_data_dir()?, move || {
+                profile_of.state::<Core>().store.account().map(|a| a.0).unwrap_or_default()
+            });
+            let os = std::env::consts::OS;
+            let opened = serde_json::json!({ "app": "dotbase", "version": env!("CARGO_PKG_VERSION"), "os": os });
+            home_hub.send("app.open", opened);
+            app.manage(home_hub);
             app.manage(link::LinkState::new(app.path().app_data_dir()?.join("link")));
             app.manage(iptv::Iptv::new(app.path().app_data_dir()?.join("iptv")));
             app.manage(appstore::AppStore::new(&app.path().app_data_dir()?, &app.path().app_cache_dir()?));
@@ -288,6 +298,10 @@ pub fn run() {
             commands::lan_info,
             commands::lan_set,
             commands::lan_pair,
+            commands::hub_info,
+            commands::hub_find,
+            commands::hub_pair,
+            commands::hub_forget,
             commands::phone_cmd,
             commands::tv_cmd,
             commands::mini_open,
@@ -394,6 +408,13 @@ pub fn run() {
             if let tauri::RunEvent::Opened { urls } = &event {
                 for url in urls {
                     commands::open_pair_url(app, url.as_str());
+                }
+            }
+            // Quitting (not closing to the tray): tell the home hub, waiting at most 1.5 s.
+            if let tauri::RunEvent::Exit = &event {
+                if let Some(home_hub) = app.try_state::<hub::Hub>() {
+                    home_hub.send("app.close", serde_json::json!({ "app": "dotbase" }));
+                    home_hub.flush(std::time::Duration::from_millis(1500));
                 }
             }
             let _ = (app, &event);

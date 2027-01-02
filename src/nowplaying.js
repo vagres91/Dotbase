@@ -129,7 +129,61 @@ function integrationsHTML() {
       <div class="row" style="margin-top:10px"><button class="btn" id="stMini" type="button">${icon('minimize')}Open mini player</button></div></div>
     ${tmdbHTML(s)}
     <div class="st-section">${icon('phone')}Phone access</div>
-    <div class="field" id="stLan"><div class="hint">Loading…</div></div>`;
+    <div class="field" id="stLan"><div class="hint">Loading…</div></div>
+    <div class="st-section">${icon('database')}Home hub</div>
+    <div class="field" id="stHub"><div class="hint">Loading…</div></div>`;
+}
+// DotHub: an always-on phone at home (dothub.py in Termux) that logs what the DotBase apps do.
+function hubStatus(info) {
+  const st = info.status || '';
+  return st === 'connected' ? ['ok', 'Connected'] : st === 'unpaired' ? ['warn', 'The hub no longer knows this computer. Pair again.']
+    : st.startsWith('unreachable') ? ['warn', `The hub doesn't answer right now${info.queued ? ` (${info.queued} events waiting)` : ''}`] : ['', 'Waiting for the hub'];
+}
+function hubHTML(info) {
+  const [cls, txt] = hubStatus(info);
+  if (info.paired) return `<div class="st-row"><div><b>${esc(info.hubName || 'DotHub')}</b><span>${esc(info.addr)} · this computer is “${esc(info.device)}”. It logs when DotBase opens or closes and what plays.</span></div></div>
+    <div class="st-status ${cls}" id="stHubStatus">${esc(txt)}</div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="stHubForget" type="button">${icon('x')}Disconnect</button></div>`;
+  return `<div class="st-row"><div><b>Log what DotBase does on your home hub</b><span>On the hub (the phone running DotHub) run <code>dothub pair</code> and type the code here. Nothing leaves your home network.</span></div></div>
+    <div class="row" style="margin-top:10px;align-items:center;flex-wrap:wrap">
+      <input id="stHubAddr" placeholder="Hub address (e.g. 192.168.1.40)" value="${esc(info.addr || '')}" style="max-width:220px" autocomplete="off" spellcheck="false">
+      <button class="btn" id="stHubFind" type="button">${icon('search')}Find</button>
+      <input id="stHubCode" placeholder="123 456" maxlength="7" inputmode="numeric" autocomplete="off" style="max-width:110px;letter-spacing:2px;font-weight:700">
+      <button class="btn primary" id="stHubPair" type="button">${icon('link')}Connect</button></div>
+    <span class="hint" id="stHubMsg"></span>`;
+}
+function bindHub(box) {
+  const paint = (info) => {
+    if (!box.isConnected) return;
+    box.innerHTML = hubHTML(info || { paired: false });
+    const msg = $('#stHubMsg', box), say = (t, bad) => { if (msg) { msg.textContent = t; msg.style.color = bad ? '#e5484d' : ''; } };
+    const forget = $('#stHubForget', box);
+    if (forget) forget.onclick = async () => paint(await api.hubForget());
+    const find = $('#stHubFind', box), addr = $('#stHubAddr', box), code = $('#stHubCode', box), pair = $('#stHubPair', box);
+    if (find) find.onclick = async () => {
+      say('Looking on your home network…');
+      const hubs = await api.hubFind().catch(() => []);
+      if (!hubs.length) return say('No hub answered. Type its address, as shown by dothub status on the hub.', true);
+      addr.value = hubs[0].addr; say(hubs.length > 1 ? `Found ${hubs.map(h => `${h.name} (${h.addr})`).join(', ')}` : `Found ${hubs[0].name}.`);
+    };
+    if (pair) {
+      const go = async () => {
+        if (!addr.value.trim()) return say('Type the hub address or press Find.', true);
+        box.style.opacity = .6;
+        try { paint(await api.hubPair(addr.value.trim(), code.value)); } catch (e) { say(String(e), true); }
+        box.style.opacity = 1;
+      };
+      pair.onclick = go; code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    }
+  };
+  api.hubInfo().then(paint).catch(() => { box.innerHTML = '<div class="hint">Not available.</div>'; });
+  // Keep the connection line current while Settings is open.
+  const t = setInterval(async () => {
+    if (!box.isConnected) return clearInterval(t);
+    const st = $('#stHubStatus', box); if (!st) return;
+    const info = await api.hubInfo().catch(() => null);
+    if (info && info.paired) { const [cls, txt] = hubStatus(info); st.className = 'st-status ' + cls; st.textContent = txt; }
+  }, 3000);
 }
 function tmdbHTML(s) {
   return `<div class="st-section">${icon('tv')}TV posters</div>
@@ -176,6 +230,8 @@ function bindIntegrations(bg) {
   if (api.nowPlayingStatus) api.nowPlayingStatus().then(paintStatus).catch(() => { });
   const statusTimer = setInterval(() => { if (!bg.isConnected) return clearInterval(statusTimer); if (api.nowPlayingStatus) api.nowPlayingStatus().then(paintStatus).catch(() => { }); }, 2000);
 
+  const hubBox = $('#stHub', bg);
+  if (hubBox && api.hubInfo) bindHub(hubBox);
   const lanBox = $('#stLan', bg);
   const collect = () => ({ ...st, discordAppId: ($('#stDcId', bg) || {}).value?.trim() ?? S.settings.discordAppId ?? '', tmdbKey: ($('#stTmdb', bg) || {}).value?.trim() ?? '' });
   if (!lanBox) return collect;
