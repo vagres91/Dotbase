@@ -1162,7 +1162,7 @@ fn local_offset_secs() -> i64 {
     0
 }
 
-fn host_name() -> String {
+pub(crate) fn host_name() -> String {
     std::env::var("HOSTNAME")
         .ok()
         .or_else(|| std::env::var("COMPUTERNAME").ok())

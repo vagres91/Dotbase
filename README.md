@@ -19,6 +19,9 @@ Download the latest version from [Releases](../../releases/latest):
 ## Use it on your phone or TV
 Turn on **Settings → Phone access** in DotBase. Then open DotBase on your iPhone, in your phone's browser (scan the QR code and enter the PIN), or on your Samsung TV with DotBase TV.
 
+## Keep a log on your home hub
+DotHub runs on an always-on phone at home (Termux) and logs what the DotBase apps do: when DotBase opens or closes and what plays, with the device, the app and the profile. On the hub run `dothub pair`, then in DotBase open **Settings → Home hub**, press **Find** and type the code. Nothing leaves your home network.
+
 ## Show what you're playing on Discord
 1. Create an application named **DotBase** at <https://discord.com/developers/applications>.
 2. Copy its **Application ID** into DotBase → Settings → *Show what I'm playing on Discord*.

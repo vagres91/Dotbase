@@ -568,7 +568,36 @@ use crate::{lan, nowplaying};
 /// The UI reports what is playing (or `null` when it stops).
 #[tauri::command]
 pub fn now_playing(app: AppHandle, track: Option<nowplaying::Track>) {
+    if let Some(home_hub) = app.try_state::<crate::hub::Hub>() {
+        match &track {
+            Some(t) => home_hub.track(&t.kind, &t.title, &t.artist, &t.album, t.duration, t.playing),
+            None => home_hub.stopped(),
+        }
+    }
     app.state::<nowplaying::NowPlaying>().update(track);
+}
+
+/// Settings → Home hub: whether a hub is paired, its address and whether it answers.
+#[tauri::command]
+pub fn hub_info(app: AppHandle) -> Value {
+    app.state::<crate::hub::Hub>().info()
+}
+
+/// Hubs on the home network that answer within 1.5 s.
+#[tauri::command]
+pub async fn hub_find() -> Res<Value> {
+    blocking(|| Ok(json!(crate::hub::find(std::time::Duration::from_millis(1500))))).await
+}
+
+/// `code` is what `dothub pair` shows on the hub.
+#[tauri::command]
+pub async fn hub_pair(app: AppHandle, addr: String, code: String) -> Res<Value> {
+    blocking(move || app.state::<crate::hub::Hub>().pair(&addr, &code, &crate::lan::host_name())).await
+}
+
+#[tauri::command]
+pub fn hub_forget(app: AppHandle) -> Res<Value> {
+    app.state::<crate::hub::Hub>().forget()
 }
 
 #[tauri::command]

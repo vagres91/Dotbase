@@ -175,6 +175,11 @@
     mediaDuplicates: async () => [[photos[1].path, photos[30].path], [photos[2].path, photos[40].path, photos[50].path]], trashFiles: async (p) => p.length,
     lanInfo: async () => ({ enabled: true, running: true, port: 8765, pin: '482913', url: 'http://192.168.1.34:8765', qr: '', account: '', accountReady: false, tailscale: new URLSearchParams(location.search).get('ts') || null }),
     lanSet: async (on) => ({ enabled: on, running: on, port: 8765, pin: '482913', url: 'http://192.168.1.34:8765', appQr: '', qr: on ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><rect x="1" y="1" width="3" height="3"/><rect x="6" y="1" width="3" height="3"/><rect x="1" y="6" width="3" height="3"/></svg>' : '' }),
+    // Preview only: code 000000 is refused; any other code pairs with the found hub.
+    hubInfo: async () => window.__hub || { paired: false, addr: '', device: '', hubName: '', status: 'off', queued: 0 },
+    hubFind: async () => { await new Promise(r => setTimeout(r, 600)); return [{ addr: '192.168.1.40:8770', name: 'A12' }]; },
+    hubPair: async (addr, code) => { if (code.replace(/\D/g, '') === '000000') throw 'Wrong or expired code. Run dothub pair on the hub again.'; return (window.__hub = { paired: true, addr, device: 'tengri', hubName: 'A12', status: 'connected', queued: 0 }); },
+    hubForget: async () => (window.__hub = null, { paired: false, addr: '', device: '', hubName: '', status: 'off', queued: 0 }),
     miniOpen: async () => {}, miniClose: async () => {}, showMain: async () => {}, emit: async () => {}, onEvent: () => {},
     onLibraryChanged: (cb) => { window.__fireChange = cb; },
     // Preview only: any search finds copies, unless it contains "mp3" (then only MP3s); the password "wrong" is refused. ?nic=in starts signed in.
