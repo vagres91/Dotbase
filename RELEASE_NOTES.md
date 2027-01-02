@@ -1,3 +1,10 @@
+## DotBase 5.2.1
+
+**Hey Dot (new)**
+- **Say "Hey Dot" at home** and the home hub phone (DotOS Server 0.7) passes the command to DotBase: "play music", "play Kendrick Lamar", "pause", "next", "previous", "louder", "quieter".
+- **"Play" + a name** plays what matches it in your music library (title, artist or album). Just "play music" carries on, or shuffles your favorites.
+- **Works offline:** speech is recognized on the phone; nothing leaves your home network. Old commands are skipped when DotBase starts.
+
 ## DotBase 5.2.0
 
 **Home hub (new)**
