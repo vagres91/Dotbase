@@ -1,3 +1,10 @@
+## DotBase 5.2.0
+
+**Home hub (new)**
+- **Settings → Home hub** connects DotBase to DotHub, an always-on phone at home that keeps a log of what the DotBase apps do. Press Find, type the code the hub shows and press Connect.
+- **What it logs:** when DotBase opens or closes, and what starts, pauses or stops playing (music, TV and Edu), with this computer's name and your profile.
+- **Works offline:** nothing leaves your home network. While the hub is off, the events wait and go out when it is back.
+
 ## DotBase 5.1.0
 
 **Everything on DotOS Server**
